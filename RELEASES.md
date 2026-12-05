@@ -1,3 +1,7 @@
+Spysypilot daily (2026-12-05)
+=======================
+* Big model: back to Light-speed 2 (the Fairy Tale trial has ended)
+
 Spysypilot daily (2026-11-23)
 =======================
 * Big model on trial: Fairy Tale, replacing Light-speed 2
