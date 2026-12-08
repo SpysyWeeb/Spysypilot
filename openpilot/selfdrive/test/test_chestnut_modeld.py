@@ -46,9 +46,11 @@ def make_host_artifacts(path, model_device):
 
   @TinyJit
   def run(output_buffers, new_img, desire, traffic_convention, action_t, history):
+    # the next state is written before the outputs read the state, as a real model's kernels may do
+    output_buffers['next_history'].assign(history + 1).realize()
     values = Tensor.stack(new_img[0].float().sum(), new_img[1].float().sum(), desire.sum(), traffic_convention.sum(),
                           action_t[0], action_t[1], history[0], history[0] + 1).reshape(1, 8)
-    Tensor.realize(output_buffers['outputs'].assign(values), output_buffers['next_history'].assign(history + 1))
+    output_buffers['outputs'].assign(values).realize()
 
   with Context(DEV='CPU:LLVM'):
     inputs, outputs = allocate_inputs(input_specs), allocate_inputs(output_specs)
@@ -84,7 +86,8 @@ def test_model_upload_run_and_warmup(tmp_path, monkeypatch, model_device):
     np.testing.assert_array_equal(second, [[6, 78, 0, 1, 0.5, 1.5, 1, 2]])
     assert called == [True]
     assert model.state_pairs == {'history': 'next_history'}
-    assert model.input_queues['history']._buffer().base is model.outputs['next_history']._buffer().base
+    # the next state has its own buffer and swaps with the state after each run, so no run writes the state it reads
+    assert model.input_queues['history']._buffer().base is not model.outputs['next_history']._buffer().base
     assert model.frame_input.device.device == 'CPU'
     assert model.model_input.device.device == model_device
     assert (model.frame_input is model.model_input) == (model_device == 'CPU')
