@@ -14,7 +14,6 @@ import numpy as np
 from tinygrad import Context, Tensor
 from tinygrad.codegen import to_program_cache
 from tinygrad.engine import worker
-from tinygrad.engine.realize import run_linear
 from tinygrad.helpers import PARALLEL
 from tinygrad.uop.ops import Ops
 
@@ -279,9 +278,10 @@ def test_loader_compilation_is_serial_and_restores_caller_policy(lifecycle, monk
       add, mul = (x + 11).contiguous(), (x * 13).contiguous()
       to_program_cache.clear()
       if phase == 'load':
-        compiled = modeld.lower_and_compile(add.schedule_linear(mul))
+        linear, externs = add.linear_with_externs(mul)
+        compiled = modeld.lower_and_compile(linear)
         programs = [c.body for c in compiled.src if c.body.op is Ops.PROGRAM]
-        run_linear(compiled)
+        Tensor.run(compiled, externs)
       else:
         # First-run warmup enters lower_and_compile dynamically through Tensor.realize/run_linear.
         Tensor.realize(add, mul)

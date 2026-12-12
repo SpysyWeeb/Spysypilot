@@ -1,3 +1,9 @@
+Spysypilot daily (2026-12-12)
+=======================
+* Big model on trial: Springbock, replacing Light-speed 2 (a ~765 MB download)
+* Upstream fix: the driving model no longer writes its memory of past frames over the copy it is still reading
+* The first start after this update takes longer while the models are rebuilt for the new tinygrad
+
 Spysypilot daily (2026-12-05)
 =======================
 * Big model: back to Light-speed 2 (the Fairy Tale trial has ended)
