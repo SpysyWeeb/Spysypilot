@@ -1,3 +1,7 @@
+Spysypilot daily (2026-12-13)
+=======================
+* The onroad screen names the driving model at the top: the big model's name while the dock drives, the small model's name after a fallback
+
 Spysypilot daily (2026-12-12)
 =======================
 * Big model on trial: Springbock, replacing Light-speed 2 (a ~765 MB download)
