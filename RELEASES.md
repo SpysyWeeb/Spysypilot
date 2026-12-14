@@ -1,6 +1,7 @@
 Spysypilot daily (2026-12-13)
 =======================
 * The onroad screen names the driving model at the top: the big model's name while the dock drives, the small model's name after a fallback
+* Remote starts: openpilot no longer restarts when the big model isn't ready (that restart caused the Cruise Fault); in Park it waits for the dock until you press START, then loads the big model (not yet tested in the car)
 
 Spysypilot daily (2026-12-12)
 =======================

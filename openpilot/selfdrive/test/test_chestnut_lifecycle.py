@@ -129,7 +129,7 @@ def lifecycle(tmp_path, monkeypatch):
   # A killed multiprocessing.Condition waiter can deadlock Event.set(); a pipe has no userspace waiter handshake.
   release_read, release_write = os.pipe()
   release = SimpleNamespace(set=lambda: os.write(release_write, b'1'))
-  scenario = SimpleNamespace(stall='load', compile=None, run_error=None)
+  scenario = SimpleNamespace(stall='load', compile=None, run_error=None, gear=car.CarState.GearShifter.park)
 
   def record(event):
     with trace.open('a') as f:
@@ -185,11 +185,12 @@ def lifecycle(tmp_path, monkeypatch):
       threading.Event().wait()
 
   class SubMaster(dict):
-    updated = {'extrinsicsCalibration': False}
+    updated = {'extrinsicsCalibration': False, 'carState': True}
 
     def __init__(self, *_):
       super().__init__(driverMonitoringState=SimpleNamespace(isRHD=False), narrowRoadCameraState=SimpleNamespace(frameId=1),
-                       carState=SimpleNamespace(vEgo=0), lateralDelay=SimpleNamespace(lateralDelay=0))
+                       carState=SimpleNamespace(vEgo=0, canValid=True, gearShifter=scenario.gear),
+                       lateralDelay=SimpleNamespace(lateralDelay=0))
 
     def update(self, *_, **__):
       pass
@@ -204,7 +205,7 @@ def lifecycle(tmp_path, monkeypatch):
   monkeypatch.setattr(modeld, 'chestnut_present', lambda: True)
   monkeypatch.setattr(modeld, 'cable_connected', lambda: True)
   monkeypatch.setattr(modeld, 'wait_for_chestnut', lambda: record('enumerate'))
-  monkeypatch.setattr(modeld, 'link_up', lambda: True)
+  monkeypatch.setattr(modeld, 'link_up', lambda request=True: True)
   monkeypatch.setattr(modeld, 'config_realtime_process', lambda *_: record('realtime'))
   proc = copy.copy(managed_processes['modeld'])
   procs = {'modeld': proc}
@@ -439,7 +440,9 @@ def test_failed_big_load_never_cycles_onroad(lifecycle, monkeypatch, failure):
   life = lifecycle
   life.scenario.stall = 'load' if failure == 'timeout' else None
   if failure == 'no_link':
-    monkeypatch.setattr(modeld, 'link_up', lambda: False)
+    # the dock never powers its link and the car leaves Park
+    monkeypatch.setattr(modeld, 'link_up', lambda request=True: False)
+    life.scenario.gear = car.CarState.GearShifter.drive
   if failure == 'load_error':
     monkeypatch.setattr(modeld, 'BIG_MODEL_TIMEOUT', 5)
 
@@ -505,4 +508,42 @@ def test_big_model_run_failure_falls_back_to_warm_small_model(lifecycle, monkeyp
     time.sleep(0.01)
   assert life.params.get('ChestnutActive') is False
   assert not life.params.get_bool('ChestnutLoadTimedOut')
+  assert current.is_alive()
+
+
+@pytest.mark.parametrize('ends_by', ['link', 'drive'])
+def test_parked_wait_holds_loading_until_link_or_drive(lifecycle, monkeypatch, tmp_path, ends_by):
+  # A remote start powers the dock at START. Past the timeout the wait goes on while the car is parked, with Big Model
+  # Loading up; the link then loads the big model, and leaving Park first runs the small model at the next poll.
+  life = lifecycle
+  life.scenario.stall = None
+  link, drive = tmp_path / 'link', tmp_path / 'drive'
+  monkeypatch.setattr(modeld, 'link_up', lambda request=True: link.exists())
+
+  class CarSubMaster(modeld.SubMaster):
+    def update(self, *_, **__):
+      if drive.exists():
+        self['carState'] = SimpleNamespace(vEgo=0, canValid=True, gearShifter=car.CarState.GearShifter.drive)
+  monkeypatch.setattr(modeld, 'SubMaster', CarSubMaster)
+
+  life.tick()
+  current = life.proc.proc
+  time.sleep(2.5)  # well past the test's BIG_MODEL_TIMEOUT
+  assert life.events(current.pid) == ['enumerate']
+  assert life.params.get_bool('ChestnutLoading')
+  assert life.params.get('ChestnutActive') is None
+  (link if ends_by == 'link' else drive).touch()
+  start = time.monotonic()
+  assert life.ran.wait(10)
+  assert time.monotonic() - start < 3, 'the car is checked about once a second'
+  if ends_by == 'link':
+    assert life.events(current.pid) == ['enumerate', 'enumerate', 'big', 'warm_big', 'small', 'warm_small', 'realtime', 'run_big']
+  else:
+    assert life.events(current.pid) == ['enumerate', 'small', 'realtime', 'run_small']
+  deadline = time.monotonic() + 3
+  while life.params.get('ChestnutLoading') is not False and time.monotonic() < deadline:
+    time.sleep(0.01)
+  assert life.params.get('ChestnutLoading') is False
+  assert life.params.get('ChestnutActive') is (ends_by == 'link')
+  assert not life.params.get_bool('OnroadCycleRequested')
   assert current.is_alive()

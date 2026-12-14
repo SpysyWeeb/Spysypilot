@@ -52,6 +52,27 @@ MIN_LAT_CONTROL_SPEED = 0.3
 BIG_MODEL_TIMEOUT = 60
 
 
+def not_parked(sm: SubMaster) -> str | None:
+  # why the car is not parked, or None while it is. checked about once a second, so a carState since the last check is
+  # fresh; the gear can outlive its CAN message, so valid CAN and standing still are required too. a read that raises
+  # counts as not parked, so the wait ends on the small model instead of taking modeld down
+  try:
+    sm.update(0)
+    cs = sm['carState']
+    if not sm.updated['carState']:
+      return "no carState"
+    if not cs.canValid:
+      return "CAN invalid"
+    if cs.gearShifter != car.CarState.GearShifter.park:
+      return f"gear {cs.gearShifter}"
+    if cs.vEgo >= 1.0:
+      return "moving"
+    return None
+  except Exception:
+    cloudlog.exception("chestnut link wait: carState read failed")
+    return "carState error"
+
+
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
                           lat_action_t: float, long_action_t: float, v_ego: float) -> log.ModelDataV2.Action:
   if 'action' not in model_output:
@@ -328,11 +349,16 @@ def main(demo=False):
       cloudlog.warning("chestnut did not enumerate, skipping big model")
     else:
       # chestnut can enumerate before its PCIe link is up due to varying 12V power behavior across cars,
-      # and tinygrad checks the link only once. only start a load that can reach the GPU
-      while not (link := link_up()) and time.monotonic() - st < BIG_MODEL_TIMEOUT:
+      # and tinygrad checks the link only once. only start a load that can reach the GPU.
+      # a remote start powers the dock only when the driver presses START: past the timeout, keep waiting while the car
+      # is parked, reading the link without another power request
+      car_sm, reason = SubMaster(['carState']), None
+      while not (link := link_up(request=(waited := time.monotonic() - st) < BIG_MODEL_TIMEOUT)):
+        if (reason := not_parked(car_sm)) and waited >= BIG_MODEL_TIMEOUT:
+          break
         time.sleep(1)
-      if not link:
-        cloudlog.warning("chestnut PCIe link not up, skipping big model")
+      cloudlog.event("chestnut link wait ended", link=link, waited=round(time.monotonic() - st, 1),
+                     reason="link up" if link else reason, error=True)
     big_model = None
     def load_big():
       nonlocal big_model

@@ -105,8 +105,8 @@ def open_device(path):
   return os.open(f"/dev/bus/usb/{bus:03d}/{dev:03d}", os.O_RDWR)
 
 
-def link_up() -> bool:
-  # asm enumerates on USB-C alone, gpu is only usable once pcie link is up
+def link_up(request: bool = True) -> bool:
+  # asm enumerates on USB-C alone, gpu is only usable once pcie link is up. request=False only reads the link
   try:
     path, _, _ = find_chestnut()
     if path is None:
@@ -118,7 +118,7 @@ def link_up() -> bool:
     buf = (ctypes.c_ubyte * 1)()
     read_ltssm = Ctrl(0xC0, 0xE4, 0xB450, 0, 1, 1000, ctypes.cast(buf, ctypes.c_void_p))
     fcntl.ioctl(fd, USBDEVFS_CONTROL, read_ltssm)
-    if buf[0] != 0x78:
+    if buf[0] != 0x78 and request:
       # custom firmware boots with pcie off, only request power when the link is not already up
       fcntl.ioctl(fd, USBDEVFS_CONTROL, Ctrl(0x40, 0xF3, 1, 0, 0, 2000, None))
       fcntl.ioctl(fd, USBDEVFS_CONTROL, read_ltssm)

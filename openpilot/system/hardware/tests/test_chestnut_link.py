@@ -6,8 +6,9 @@ import pytest
 from openpilot.system.hardware.chestnut import flash
 
 
+@pytest.mark.parametrize('request_power', [True, False])
 @pytest.mark.parametrize('states, expected', [([0x78], True), ([0, 0x78], True), ([0, 0], False), ([OSError()], False)])
-def test_link_checks_before_powering(monkeypatch, states, expected):
+def test_link_checks_before_powering(monkeypatch, states, expected, request_power):
   monkeypatch.setattr(flash, 'find_chestnut', lambda: ('/unused', None, None))
   monkeypatch.setattr(flash, 'open_device', lambda _: 123)
   close = Mock()
@@ -27,8 +28,13 @@ def test_link_checks_before_powering(monkeypatch, states, expected):
       assert (ctrl.request_type, ctrl.request, ctrl.value) == (0x40, 0xF3, 1)
 
   monkeypatch.setattr(flash.fcntl, 'ioctl', ioctl)
-  assert flash.link_up() is expected
-  assert requests == ([0xE4] if len(states) == 1 else [0xE4, 0xF3, 0xE4])
+  if request_power:
+    assert flash.link_up() is expected
+    assert requests == ([0xE4] if len(states) == 1 else [0xE4, 0xF3, 0xE4])
+  else:
+    # a read only: never the power request, whatever the link state
+    assert flash.link_up(request=False) is (states[0] == 0x78)
+    assert requests == [0xE4]
   close.assert_called_once_with(123)
 
 
