@@ -61,4 +61,6 @@ jobs:
             openpilot/selfdrive/controls/tests \
             openpilot/selfdrive/selfdrived/tests \
             openpilot/selfdrive/car/tests \
-            openpilot/selfdrive/ui/tests/test_model_label.py
+            openpilot/selfdrive/ui/tests/test_model_label.py \
+            openpilot/selfdrive/test/test_chestnut_modeld.py \
+            openpilot/system/hardware/tests/test_chestnut_link.py

@@ -432,40 +432,49 @@ def test_manager_start_clears_timeout_latch_and_ready_model_runs(lifecycle, monk
   print(f'manager_init reset latch; ready pid={current.pid}, events={life.events(current.pid)}')
 
 
-@pytest.mark.parametrize('retried', [False, True])
-def test_failed_big_load_retries_once_through_onroad_cycle(lifecycle, monkeypatch, retried):
+@pytest.mark.parametrize('failure', ['no_link', 'load_error', 'timeout'])
+def test_failed_big_load_never_cycles_onroad(lifecycle, monkeypatch, failure):
+  # Leaving onroad with the engine running latches the car's cruise fault, so no failure asks for an onroad cycle:
+  # the small model runs and ChestnutActive=False raises Big Model Failed.
   life = lifecycle
-  life.scenario.stall = None
-  monkeypatch.setattr(modeld, 'BIG_MODEL_TIMEOUT', 5)
-  if retried:
-    life.params.put_bool('ChestnutRetry', True, block=True)
-  assert life.params.get_type('ChestnutRetry') == ParamKeyType.BOOL
+  life.scenario.stall = 'load' if failure == 'timeout' else None
+  if failure == 'no_link':
+    monkeypatch.setattr(modeld, 'link_up', lambda: False)
+  if failure == 'load_error':
+    monkeypatch.setattr(modeld, 'BIG_MODEL_TIMEOUT', 5)
 
-  def fail_big_load(phase):
-    if phase == 'load':
-      raise RuntimeError('test big model load failure')
-  life.scenario.compile = fail_big_load
+    def fail_big_load(phase):
+      if phase == 'load':
+        raise RuntimeError('test big model load failure')
+    life.scenario.compile = fail_big_load
 
   life.tick()
   current = life.proc.proc
+  if failure == 'timeout':
+    # the timeout exit restarts modeld small-only
+    assert life.blocked.wait(10)
+    current.join(10)
+    assert current.exitcode == os.EX_TEMPFAIL
+    assert not life.params.get_bool('OnroadCycleRequested')
+    life.release.set()
+    life.tick()
+    current = life.proc.proc
   assert life.ran.wait(10)
-  # Both boots build the small model straight after the failed load and run it; this tinygrad keeps no per-device
-  # pending table for modeld to clear first.
-  assert life.events(current.pid) == ['enumerate', 'enumerate', 'big', 'small', 'realtime', 'run_small']
+  expected = {'no_link': ['enumerate', 'small', 'realtime', 'run_small'],
+              'load_error': ['enumerate', 'enumerate', 'big', 'small', 'realtime', 'run_small'],
+              'timeout': ['small', 'realtime', 'run_small']}[failure]
+  assert life.events(current.pid) == expected
   deadline = time.monotonic() + 3
   while life.params.get('ChestnutLoading') is not False and time.monotonic() < deadline:
     time.sleep(0.01)
   assert life.params.get('ChestnutLoading') is False
-  assert life.params.get_bool('ChestnutRetry')
-  assert not life.params.get_bool('ChestnutLoadTimedOut')
-  if not retried:
-    # First failure: request one onroad cycle and leave ChestnutActive unset, so no failure alert fires before the retry.
-    assert life.params.get_bool('OnroadCycleRequested')
-    assert life.params.get('ChestnutActive') is None
-  else:
-    # Failure on the retry boot: report the failure and never request another cycle.
-    assert life.params.get('ChestnutActive') is False
-    assert not life.params.get_bool('OnroadCycleRequested')
+  assert life.params.get('ChestnutActive') is False
+  assert not life.params.get_bool('OnroadCycleRequested')
+  assert life.params.get('ChestnutRetry') is None
+  assert life.params.get_bool('ChestnutLoadTimedOut') is (failure == 'timeout')
+  for _ in range(3):
+    life.tick()
+  assert life.proc.proc is current
   assert current.is_alive()
 
 

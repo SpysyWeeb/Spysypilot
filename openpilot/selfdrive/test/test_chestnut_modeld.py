@@ -129,10 +129,9 @@ def test_model_upload_run_and_warmup(tmp_path, monkeypatch, model_device):
         model.run_model = run_model
 
 
-@pytest.mark.parametrize('retry', [False, True], ids=['first_boot', 'retry_boot'])
 @pytest.mark.parametrize('scenario', ['ready', 'cable_only', 'late_link', 'no_link', 'load_error', 'no_chestnut'])
-def test_startup_enumeration_link_and_standby(monkeypatch, scenario, retry):
-  calls, values = [], {'ChestnutRetry': True} if retry else {}
+def test_startup_enumeration_link_and_standby(monkeypatch, scenario):
+  calls, values = [], {}
   clock = [0.0]
 
   class StartupDone(Exception):
@@ -222,21 +221,16 @@ def test_startup_enumeration_link_and_standby(monkeypatch, scenario, retry):
     modeld.main()
 
   success = scenario in ('ready', 'late_link')
+  # no failure asks for an onroad cycle: leaving onroad with the engine running latches the car's cruise fault
+  assert 'OnroadCycleRequested' not in values
+  assert 'ChestnutRetry' not in values
   if scenario == 'no_chestnut':
     assert calls == ['small']
     assert 'ChestnutActive' not in values
-    assert 'OnroadCycleRequested' not in values
     return
   assert calls[0] == 'enumerate'
-  if success or retry:
-    assert values['ChestnutActive'] is success
-    assert values.get('ChestnutRetry', False) is retry
-    assert 'OnroadCycleRequested' not in values
-  else:
-    # a first failure retries once through an onroad cycle; the retry boot decides ChestnutActive
-    assert values['ChestnutRetry'] is True
-    assert values['OnroadCycleRequested'] is True
-    assert 'ChestnutActive' not in values
+  # every Chestnut start records the outcome, so a failure raises Big Model Failed at once
+  assert values['ChestnutActive'] is success
   if scenario == 'cable_only':
     assert calls == ['enumerate', 'small']
     assert clock[0] < 11
@@ -252,6 +246,11 @@ def test_startup_enumeration_link_and_standby(monkeypatch, scenario, retry):
     else:
       assert calls[-1] == 'small'
       assert 'warm_small' not in calls
+
+
+def test_modeld_never_requests_an_onroad_cycle():
+  import inspect
+  assert 'OnroadCycleRequested' not in inspect.getsource(modeld)
 
 
 def test_firmware_flash_starts_immediately_and_bounds_startup_hold(monkeypatch):
