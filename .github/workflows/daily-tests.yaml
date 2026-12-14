@@ -60,4 +60,5 @@ jobs:
           python -m pytest -q -p no:cacheprovider \
             openpilot/selfdrive/controls/tests \
             openpilot/selfdrive/selfdrived/tests \
-            openpilot/selfdrive/car/tests
+            openpilot/selfdrive/car/tests \
+            openpilot/selfdrive/ui/tests/test_model_label.py
