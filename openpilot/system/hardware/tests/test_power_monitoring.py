@@ -2,7 +2,8 @@
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.params import Params
 from openpilot.system.hardware.power_monitoring import PowerMonitoring, CAR_BATTERY_CAPACITY_uWh, \
-                                                CAR_CHARGING_RATE_W, VBATT_PAUSE_CHARGING, DELAY_SHUTDOWN_TIME_S
+                                                CAR_CHARGING_RATE_W, VBATT_PAUSE_CHARGING, DELAY_SHUTDOWN_TIME_S, \
+                                                MAX_OWN_DRAW_CORRECTION_MV, own_draw_correction_mV
 
 # Create fake time
 ssb = 0.
@@ -133,6 +134,71 @@ class TestPowerMonitoring(OpenpilotTestCase):
                           (ssb - start_time) > VOLTAGE_SHUTDOWN_MIN_OFFROAD_TIME_S and \
                             (ssb - start_time) > DELAY_SHUTDOWN_TIME_S)
     assert pm.should_shutdown(ignition, True, start_time, True)
+
+  # The correction for the device's own draw: nothing at or below idle, the measured case, bounded on bad input
+  def test_own_draw_correction(self):
+    assert own_draw_correction_mV(12100, None) == 0
+    assert own_draw_correction_mV(12100, 0) == 0
+    assert own_draw_correction_mV(12100, 3.6) == 0                   # parked and idle
+    assert own_draw_correction_mV(0, 9.0) == 0                       # the first reading after a boot is 0 V
+    assert own_draw_correction_mV(12100, float('nan')) == 0
+    assert own_draw_correction_mV(float('nan'), 9.0) == 0
+    assert 300 < own_draw_correction_mV(11750, 9.0) < 350            # copying: 0.77 A, 0.47 A over idle
+    assert own_draw_correction_mV(11750, 100.) == MAX_OWN_DRAW_CORRECTION_MV == 500
+    assert own_draw_correction_mV(11750, float('inf')) == 0
+
+  def _parked(self, mocker, voltage, power_draw, seconds=600):
+    pm_patch(mocker, "HARDWARE.get_current_power_draw", power_draw)
+    pm = PowerMonitoring()
+    pm.car_battery_capacity_uWh = CAR_BATTERY_CAPACITY_uWh
+    start_time = ssb
+    for _ in range(seconds):
+      pm.calculate(voltage, False)
+    return pm, pm.should_shutdown(False, True, start_time, True)
+
+  # The 2026-12-19 case: a healthy battery read 11.75 V while the device copied its drives at 9 W
+  def test_car_voltage_own_draw_does_not_shut_down(self, mocker):
+    pm, shutdown = self._parked(mocker, 11750, 9.0)
+    assert not shutdown
+    assert pm.car_voltage_instant_mV == 11750                        # the raw reading is kept as it is
+    assert VBATT_PAUSE_CHARGING * 1e3 < pm.car_voltage_mV < 12200
+
+  # The same reading on an idle device is a battery that really is low
+  def test_car_voltage_low_at_idle_shuts_down(self, mocker):
+    _, shutdown = self._parked(mocker, 11750, 3.6)
+    assert shutdown
+
+  # A battery that sags further than the device's draw explains still shuts it down under load
+  def test_car_voltage_low_under_load_shuts_down(self, mocker):
+    _, shutdown = self._parked(mocker, 11300, 9.0)
+    assert shutdown
+
+  # A wrong power reading moves the filtered voltage by the cap at most
+  def test_car_voltage_correction_is_bounded(self, mocker):
+    pm, _ = self._parked(mocker, 11200, 1e6)
+    assert abs(pm.car_voltage_mV - 11700) < 1
+    assert pm.car_voltage_mV < VBATT_PAUSE_CHARGING * 1e3
+
+  # With the ignition on the draw is not read and the reading is filtered as it is
+  def test_no_correction_with_ignition(self, mocker):
+    draw = mocker.patch("openpilot.system.hardware.power_monitoring.HARDWARE.get_current_power_draw", return_value=9.0)
+    pm = PowerMonitoring()
+    for _ in range(600):
+      pm.calculate(11750, True)
+    assert not draw.called
+    assert abs(pm.car_voltage_mV - 11750) < 1
+
+  # A failing power reading leaves the voltage filter running without a correction
+  def test_power_draw_read_failure(self, mocker):
+    mocker.patch("openpilot.system.hardware.power_monitoring.HARDWARE.get_current_power_draw", side_effect=OSError)
+    pm = PowerMonitoring()
+    pm.car_battery_capacity_uWh = CAR_BATTERY_CAPACITY_uWh
+    start_time = ssb
+    for _ in range(600):
+      pm.calculate(11750, False)
+    assert abs(pm.car_voltage_mV - 11750) < 1
+    assert pm.get_power_used() == 0
+    assert pm.should_shutdown(False, True, start_time, True)
 
   # Test to check policy of not stopping charging when DisablePowerDown is set
   def test_disable_power_down(self, mocker):

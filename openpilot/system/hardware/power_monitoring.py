@@ -1,3 +1,4 @@
+import math
 import time
 import threading
 
@@ -16,6 +17,26 @@ MAX_TIME_OFFROAD_S = 30*3600
 MIN_ON_TIME_S = 3600
 DELAY_SHUTDOWN_TIME_S = 300 # Wait at least DELAY_SHUTDOWN_TIME_S seconds after offroad_time to shutdown.
 VOLTAGE_SHUTDOWN_MIN_OFFROAD_TIME_S = 60
+
+# The panda reads the car's voltage at the end of the harness, and on the owner's Palisade that reading falls by about
+# 0.85 V for each amp the device itself draws (measured 2026-12-19 while parked: reading = 12.42 V - 0.85 V/A over
+# 0.28-0.83 A). Work on the parked device (uploads, a copy of the drives over Wi-Fi) then took the low-passed reading
+# under VBATT_PAUSE_CHARGING within minutes of parking although the battery rested at 12.4 V. While parked, add back the
+# part of the drop that comes from drawing more than the device does at idle. At the idle draw the correction is zero, so
+# a battery that really sags shuts the device down as before. The resistance used is below the measured one: as long as
+# the real one is at least 0.7 ohm, the corrected value stays at or under what an idle device would read. Measure again
+# if the wiring to the device changes. Above about 13 W the cap leaves part of the drop uncorrected.
+SUPPLY_RESISTANCE_OHM = 0.7
+IDLE_CURRENT_A = 0.3                  # parked and idle: 3.6 W at 12.1 V
+MAX_OWN_DRAW_CORRECTION_MV = 500      # bounds the effect of a wrong power reading
+
+
+def own_draw_correction_mV(voltage_mV: float, power_W: float | None) -> float:
+  if power_W is None or not math.isfinite(power_W) or not math.isfinite(voltage_mV) or voltage_mV <= 0:
+    return 0.
+  extra_current_A = power_W / (voltage_mV / 1e3) - IDLE_CURRENT_A
+  return min(max(extra_current_A, 0.) * SUPPLY_RESISTANCE_OHM * 1e3, MAX_OWN_DRAW_CORRECTION_MV)
+
 
 class PowerMonitoring:
   def __init__(self):
@@ -46,9 +67,18 @@ class PowerMonitoring:
           self.power_used_uWh = 0
         return
 
+      # Parked, the device's own draw pulls the reading down: read the draw to correct for it
+      current_power = None
+      if not ignition:
+        try:
+          current_power = HARDWARE.get_current_power_draw()
+        except Exception:
+          cloudlog.exception("Power draw read failed")
+
       # Low-pass battery voltage
       self.car_voltage_instant_mV = voltage
-      self.car_voltage_mV = ((voltage * CAR_VOLTAGE_LOW_PASS_K) + (self.car_voltage_mV * (1 - CAR_VOLTAGE_LOW_PASS_K)))
+      corrected_voltage = voltage + own_draw_correction_mV(voltage, current_power)
+      self.car_voltage_mV = ((corrected_voltage * CAR_VOLTAGE_LOW_PASS_K) + (self.car_voltage_mV * (1 - CAR_VOLTAGE_LOW_PASS_K)))
 
       # Cap the car battery power and save it in a param every 10-ish seconds
       self.car_battery_capacity_uWh = max(self.car_battery_capacity_uWh, 0)
@@ -72,10 +102,7 @@ class PowerMonitoring:
             raise ValueError(f"Negative integration time: {integration_time_h}h")
           self.car_battery_capacity_uWh += (CAR_CHARGING_RATE_W * 1e6 * integration_time_h)
           self.last_measurement_time = now
-      else:
-        # Get current power draw somehow
-        current_power = HARDWARE.get_current_power_draw()
-
+      elif current_power is not None:
         # Do the integration
         self._perform_integration(now, current_power)
     except Exception:

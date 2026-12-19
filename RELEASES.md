@@ -1,3 +1,7 @@
+Spysypilot daily (2026-12-19)
+=======================
+* Parked: the comma no longer switches itself off within minutes while it is busy (uploading, copying drives); its own power draw was pulling its battery reading under the low-voltage limit. A battery that really is low still switches it off (not yet tested in the car)
+
 Spysypilot daily (2026-12-13)
 =======================
 * The onroad screen names the driving model at the top: the big model's name while the dock drives, the small model's name after a fallback
