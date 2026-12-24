@@ -1,3 +1,7 @@
+Spysypilot daily (2026-12-24)
+=======================
+* Parked: the comma stays on longer. Its parked energy allowance is doubled to 60 Wh (up to about 16 hours when idle), and the low-battery check now adds back the voltage that the comma's own power draw takes off its reading (limit 12.0 V; at idle that is a reading of 11.7 V, was 11.8 V). The 12-19 version still switched off early three times in five days (not yet tested in the car)
+
 Spysypilot daily (2026-12-19)
 =======================
 * Parked: the comma no longer switches itself off within minutes while it is busy (uploading, copying drives); its own power draw was pulling its battery reading under the low-voltage limit. A battery that really is low still switches it off (not yet tested in the car)
