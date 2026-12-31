@@ -1,3 +1,4 @@
+import errno
 import gzip
 import json
 import os
@@ -172,6 +173,36 @@ class TestReceiver(PhoneCase):
       self.receiver.update()
       self.assertIsNone(self.receiver.link)
 
+  def test_connections_without_a_word(self):
+    """They do not keep the route: only a frame is a sign of the phone that guides it."""
+    start = time.monotonic()
+    with patch.object(receiver, 'time') as clock:
+      clock.monotonic.return_value = start
+      self.send(HELLO_FRAME, route_frame(made_up_route()))
+      for seconds, there in ((9, True), (18, False)):
+        clock.monotonic.return_value = start + seconds
+        self.phone = self.connect()
+        self.receiver.update()
+        self.assertEqual(self.receiver.route is not None, there)
+        self.assertIsNotNone(self.receiver.link)  # this one has its own 10 s
+
+  def test_no_route_after_an_unreadable_one(self):
+    """The phone guides another route now, so the one before is wrong."""
+    self.send(HELLO_FRAME, route_frame(made_up_route(7)))
+    self.assertIsNotNone(self.receiver.route)
+    self.send(route_frame({**made_up_route(8), 'limits': [40]}))
+    self.assertIsNone(self.receiver.link)
+    self.assertIsNone(self.receiver.route)
+
+  def test_the_phone_sees_the_end(self):
+    """BlueZ keeps a copy of the socket that it gave to phoned, and closes it only when the connection ends."""
+    assert self.receiver.link is not None
+    copy = self.receiver.link.sock.dup()
+    self.addCleanup(copy.close)
+    self.send(frame(STATE, b'{}'))  # before the first HELLO
+    self.assertIsNone(self.receiver.link)
+    self.assertEqual(self.phone.recv(1), b'')
+
   def test_unreadable(self):
     good = made_up_route()
     for name, data in {
@@ -277,6 +308,33 @@ class TestTiles(PhoneCase):
     self.send(HELLO_FRAME)
     self.assertEqual(self.answers()[-1], (TILES_WANTED, {'tiles': [[1, 2]]}))
 
+  def test_a_list_that_a_power_cut_emptied(self):
+    tiles_path().mkdir(parents=True)
+    (tiles_path() / 'wanted').write_bytes(b'')
+    self.send(HELLO_FRAME, route_frame(made_up_route()))
+    self.assertIsNotNone(self.receiver.route)
+    self.assertEqual([kind for kind, _ in self.answers()], [HELLO, ROUTE_OK])
+    with patch.object(tiles, 'WAIT_SECONDS', .1), self.assertRaises(NoNetwork):
+      PhoneTiles().prefetch({(14, 1, 2)})
+    self.receiver.update()
+    self.assertEqual(self.answers(), [(TILES_WANTED, {'tiles': [[1, 2]]})])
+
+  def test_full_disk(self):
+    """It costs the tiles, not the route, and only until there is space again."""
+    full = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), 'navigation/phone/14-3f9a00/1-2')
+    with patch.object(tiles, 'atomic_write', side_effect=full), patch.object(receiver.cloudlog, 'warning') as warning:
+      self.send(HELLO_FRAME, route_frame(made_up_route()))
+      self.send(tile(1, 2), tile(3, 4))
+      self.assertIsNotNone(self.receiver.link)
+      self.assertIsNotNone(self.receiver.route)
+      about_disk = [call.args[0] for call in warning.call_args_list if 'disk' in call.args[0]]
+      self.assertEqual(about_disk, ['phoned: the map tiles cannot be kept on the disk: No space left on device'])  # once, and no place in it
+    with self.assertRaisesRegex(NoNetwork, 'no phone'):
+      PhoneTiles()
+    self.receiver.update()
+    self.send(tile(1, 2, b'roads'))
+    self.assertEqual(PhoneTiles().get(14, 1, 2), b'roads')
+
   def test_long_list(self):
     self.send(HELLO_FRAME)
     self.answers()
@@ -295,6 +353,7 @@ class TestTiles(PhoneCase):
   def test_bounded(self):
     store = TileStore()
     store.open('ab', 14)
+    self.assertEqual(store.wanted(), [])
     for x in range(8):
       store.put(x, 0, b'\x00' + gzip.compress(b'%d' % x))
       os.utime(tiles_path() / '14-ab' / f'{x}-0', (x, x))

@@ -57,7 +57,8 @@ class Receiver:
     self.greeted = False  # the phone's HELLO came
     self.last_route: tuple = (None, None)  # the last ROUTE: (its id, its navRoute)
     self.guided = None  # the id of the route that the phone guides now
-    self.heard = -np.inf
+    self.connected = self.heard = -np.inf  # when the link began, and when the last frame came
+    self.disk_failed = False  # on this link
     self.fix = None  # the phone's own position, only for the log
     self.received = 0  # tiles
 
@@ -68,7 +69,7 @@ class Receiver:
 
   def connect(self, sock):
     self.disconnect()
-    self.link, self.greeted, self.heard = Link(sock), False, time.monotonic()
+    self.link, self.greeted, self.connected, self.disk_failed = Link(sock), False, time.monotonic(), False
 
   def disconnect(self):
     """The route stays until SILENCE_SECONDS are over: the phone can be back before."""
@@ -84,15 +85,26 @@ class Receiver:
         for kind, payload in self.link.receive():
           self.heard = time.monotonic()
           self.handle(kind, payload)
-        if self.greeted and (wanted := self.tiles.wanted()):
+        if self.greeted and (wanted := self.on_disk(self.tiles.wanted)):
           self.link.send(json_frame(TILES_WANTED, {'tiles': wanted}))
         self.link.send()
       except (OSError, LinkError) as e:
         cloudlog.warning(f"phoned: the connection ended: {e if isinstance(e, LinkError) else type(e).__name__}")
         self.disconnect()
-    if time.monotonic() - self.heard > SILENCE_SECONDS:
+    silence_began = time.monotonic() - SILENCE_SECONDS
+    if self.heard < silence_began:
       self.last_route, self.guided = (None, None), None
-      self.disconnect()
+      if self.connected < silence_began:
+        self.disconnect()
+
+  def on_disk(self, work, *args):
+    """Only the tiles need the disk: the route goes on without it."""
+    try:
+      return work(*args)
+    except OSError as e:
+      if not self.disk_failed:  # its text has the name of the tile
+        cloudlog.warning(f"phoned: the map tiles cannot be kept on the disk: {e.strerror}")
+      self.disk_failed = True
 
   def handle(self, kind, payload):
     assert self.link is not None
@@ -102,6 +114,7 @@ class Receiver:
       if kind == HELLO:
         self.hello(json.loads(payload))
       elif kind == ROUTE:
+        self.last_route, self.guided = (None, None), None  # the phone left it, also when the new one cannot be read
         route = json.loads(unpack(payload, ZLIB))
         self.last_route = route['id'], nav_route(route)
         self.guided = route['id']
@@ -119,7 +132,7 @@ class Receiver:
           unpack(payload[9:], GZIP)
         elif status != NO_SUCH_TILE:
           raise ValueError
-        self.tiles.put(x, y, payload[8:])
+        self.on_disk(self.tiles.put, x, y, payload[8:])
         self.received += 1
     except (OSError, LinkError):
       raise

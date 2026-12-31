@@ -1,5 +1,7 @@
 """One connection to the phone and its frames, see PROTOCOL.md."""
+import contextlib
 import json
+import socket
 import struct
 import zlib
 
@@ -70,4 +72,6 @@ class Link:
       pass
 
   def close(self):
+    with contextlib.suppress(OSError):  # it is gone already
+      self.sock.shutdown(socket.SHUT_RDWR)  # BlueZ has a copy of the socket: close() alone would leave the phone connected
     self.sock.close()

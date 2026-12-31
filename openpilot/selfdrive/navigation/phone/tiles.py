@@ -90,14 +90,18 @@ class TileStore:
   """For phoned."""
   def __init__(self):
     self.maps = ''
+    self.ready = False  # these maps have their place on the disk, and mapsd knows them
     self.asked = None  # which list of mapsd was read last
     self.size = 0
 
   def open(self, maps: str, zoom: int):
-    """The maps of the phone that is there now. Tiles of other maps go."""
+    """The maps of the phone that is there now"""
     if not re.fullmatch('[0-9a-f]{0,64}', maps) or not 0 <= zoom <= 26:
       raise ValueError
-    self.maps, self.asked = f'{zoom:d}-{maps}', None
+    self.maps, self.ready, self.asked = f'{zoom:d}-{maps}', False, None
+
+  def _prepare(self):
+    """Tiles of other maps go."""
     directory = tiles_path() / self.maps
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     with atomic_write(str(tiles_path() / 'current'), overwrite=True) as f:
@@ -106,6 +110,7 @@ class TileStore:
       if other.is_dir() and other != directory:
         shutil.rmtree(other)
     self.size = sum(size for _, size, _ in self._files())
+    self.ready = True
 
   def _files(self):
     stats = [(path, path.stat()) for path in (tiles_path() / self.maps).iterdir()]
@@ -113,14 +118,16 @@ class TileStore:
 
   def wanted(self) -> list:
     """The tiles that mapsd waits for, empty when it asked for nothing new."""
+    if not self.ready:
+      self._prepare()
     try:
       stat = (tiles_path() / 'wanted').stat()
       if (stat.st_ino, stat.st_mtime_ns) == self.asked:
         return []
+      self.asked = stat.st_ino, stat.st_mtime_ns
       maps, tiles = json.loads((tiles_path() / 'wanted').read_text())
-    except FileNotFoundError:
+    except (FileNotFoundError, ValueError):  # no list yet, or one that a power cut left empty
       return []
-    self.asked = stat.st_ino, stat.st_mtime_ns
     return [[x, y] for x, y in tiles if not is_there(tiles_path() / maps / f'{x}-{y}')] if maps == self.maps else []
 
   def put(self, x: int, y: int, tile: bytes):
