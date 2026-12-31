@@ -30,13 +30,14 @@ class Bluetooth:
     self.phones: list[str] = []  # the paired ones
     self.window = False  # a new phone can find the comma and pair with it
     self.code = ''  # the 6 digits that the phone shows too
+    self.known_at: float | None = None  # when they came, for a phone that is paired already: BlueZ does not tell when that one has confirmed
     self.next_check = 0.
     self.failed = False
 
   def update(self, window: bool):
     changed, self.window = window != self.window, window
     if not window:
-      self.code = ''
+      self.code, self.known_at = '', None
     try:
       if changed or time.monotonic() >= self.next_check:
         self.check()
@@ -138,7 +139,8 @@ class Bluetooth:
     member = call.header.fields[HeaderFields.member]
     if member == 'RequestConfirmation':  # the user compares the digits and confirms on the phone
       if self.window:
-        self.code = f'{call.body[1]:06d}'
+        phone, digits = call.body
+        self.code, self.known_at = f'{digits:06d}', time.monotonic() if phone in self.phones else None
       return self.window
     if member == 'NewConnection':
       phone, fd, _ = call.body
@@ -149,5 +151,5 @@ class Bluetooth:
       sock.close()
       return False
     if member == 'Cancel':
-      self.code = ''
+      self.code, self.known_at = '', None
     return member in ('Cancel', 'Release', 'RequestDisconnection')

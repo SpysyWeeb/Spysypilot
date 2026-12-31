@@ -66,6 +66,9 @@ class PhoneDialog(Widget):
       self._text(tr("Bluetooth is starting..."), FontWeight.BOLD, 60, content_rect, y)
     elif pairing.code:
       y = self._text(tr("Does your phone show the same digits? Then confirm there."), FontWeight.BOLD, 60, content_rect, y)
+      if pairing.known:
+        y = self._text(tr("This phone was paired before. After you confirm, it works again and you can close this page."), FontWeight.NORMAL, 60,
+                       content_rect, y + 20)
       code = f"{pairing.code[:3]} {pairing.code[3:]}"
       font = gui_app.font(FontWeight.BOLD)
       size = measure_text_cached(font, code, CODE_SIZE)

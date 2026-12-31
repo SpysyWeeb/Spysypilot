@@ -50,6 +50,7 @@ struct PhonePairing @0xda96579883444c35 {
   open @0 :Bool;
   code @1 :Text;  # the 6 digits that the phone shows too, empty until a phone wants to pair
   phones @2 :UInt16;  # paired ones
+  known @3 :Bool;  # the phone of the code was paired before: nothing tells when it has confirmed
 }
 
 struct CustomReserved4 @0x80ae746ee2596b11 {

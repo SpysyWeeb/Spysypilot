@@ -12,6 +12,7 @@ from openpilot.selfdrive.navigation.phone.receiver import Receiver
 
 ROUTE_RESEND_SECONDS = 10  # a restarted mapsd gets the route within this
 STATUS_SECONDS = .5
+CONFIRM_SECONDS = 30  # to compare the digits and to confirm on the phone
 
 
 class RoutePublisher:
@@ -53,14 +54,19 @@ class PhoneD:
     return True
 
   def pairing_window(self) -> bool:
-    """Open from the button in the settings until a new phone is paired, the time is over, the page is closed or the car starts."""
+    """Open from the button in the settings until a phone is paired, the time is over, the page is closed or the car starts."""
     if not self.params.get_bool("PhonePairing"):
       self.window_end = None
       return False
     phones, now = len(self.bluetooth.phones), time.monotonic()
     if self.window_end is None:
+      if self.bluetooth.bluez is None:
+        return False  # it opens when Bluetooth is there: the paired phones are not known before
       self.window_end, self.phones_before = now + WINDOW_SECONDS, phones
-    if now < self.window_end and phones <= self.phones_before and self.params.get_bool("IsOffroad"):
+    end = self.window_end
+    if self.bluetooth.known_at is not None:
+      end = min(end, self.bluetooth.known_at + CONFIRM_SECONDS)
+    if now < end and phones <= self.phones_before and self.params.get_bool("IsOffroad"):
       return True
     self.params.remove("PhonePairing")
     self.window_end = None
@@ -84,7 +90,8 @@ class PhoneD:
     if time.monotonic() - self.status_at > STATUS_SECONDS:
       self.status_at = time.monotonic()
       msg = messaging.new_message('phonePairing', valid=self.bluetooth.bluez is not None)
-      msg.phonePairing = {'open': self.window_end is not None, 'code': self.bluetooth.code, 'phones': len(self.bluetooth.phones)}
+      msg.phonePairing = {'open': self.window_end is not None, 'code': self.bluetooth.code, 'phones': len(self.bluetooth.phones),
+                          'known': self.bluetooth.known_at is not None}
       self.pm.send('phonePairing', msg)
 
 

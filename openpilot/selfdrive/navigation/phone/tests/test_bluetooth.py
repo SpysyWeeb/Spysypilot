@@ -242,7 +242,9 @@ class TestPhoneD(BluezCase):
     self.addCleanup(self.phoned.receiver.disconnect)
 
   def open_window(self):
+    self.phoned.update()  # Bluetooth is there
     self.params.put_bool("PhonePairing", True, block=True)
+    self.phoned.status_at = 0.
     self.phoned.update()
     self.assertTrue(self.phoned.bluetooth.window)
     self.assertEqual(self.stand_in.settings['Discoverable'], ('b', True))
@@ -277,6 +279,45 @@ class TestPhoneD(BluezCase):
     self.phoned.update()
     self.assert_closed()
     self.assertEqual(len(self.phoned.bluetooth.phones), 2)
+
+  def test_window_waits_for_bluetooth(self):
+    """The phone that was paired before is not taken for a new one, and the 2 minutes are not over before a phone can find the comma."""
+    self.stand_in.close()
+    self.params.put_bool("PhonePairing", True, block=True)
+    self.phoned.update()
+    self.sm.update(0)
+    self.assertFalse(self.sm['phonePairing'].open or self.sm.valid['phonePairing'])
+
+    self.stand_in = self.bluez([self.phone])
+    self.phoned.bluetooth.next_check = 0.
+    self.phoned.update()
+    for _ in range(2):
+      self.phoned.status_at = self.phoned.bluetooth.next_check = 0.
+      self.phoned.update()
+      self.sm.update(0)
+      self.assertTrue(self.phoned.bluetooth.window and self.sm['phonePairing'].open)
+      self.assertEqual(self.sm['phonePairing'].phones, 1)
+
+  def test_a_phone_that_was_paired_before(self):
+    """It lost the comma and pairs again: BlueZ has it as paired all the time, so nothing tells when it has confirmed."""
+    self.open_window()
+    for phone, known in ((self.phone, True), (ADAPTER + '/dev_2', False), (self.phone, True)):
+      question = self.stand_in.ask(AGENT, 'RequestConfirmation', 'ou', (phone, 4711))
+      give_up = time.monotonic() + 5
+      while not question.done():
+        self.assertLess(time.monotonic(), give_up)
+        self.phoned.update()
+      self.assertEqual(question.result(), 'yes')
+      self.phoned.status_at = 0.
+      self.phoned.update()
+      self.sm.update(0)
+      status = self.sm['phonePairing']
+      self.assertEqual((status.open, status.code, status.known), (True, '004711', known))
+    assert self.phoned.window_end is not None and self.phoned.bluetooth.known_at is not None
+    self.assertGreater(self.phoned.window_end, time.monotonic() + phoned.CONFIRM_SECONDS)  # there is time for another try
+    self.phoned.bluetooth.known_at -= phoned.CONFIRM_SECONDS
+    self.assert_closed()
+    self.open_window()  # with its full time again
 
   def test_status_and_forget(self):
     self.open_window()
