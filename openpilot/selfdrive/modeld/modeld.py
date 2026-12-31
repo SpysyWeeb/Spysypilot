@@ -789,7 +789,7 @@ def main(demo=False):
     else:
       # chestnut can enumerate before its PCIe link is up due to varying 12V power behavior across cars,
       # and tinygrad checks the link only once. only start a load that can reach the GPU.
-      # a remote start powers the dock only when the driver presses START: past the timeout, keep waiting while the car
+      # a remote start powers the dock only when the driver gets in with the key: past the timeout, keep waiting while the car
       # is parked, reading the link without another power request
       car_sm, reason = SubMaster(['carState']), None
       while not (link := link_up(request=(waited := time.monotonic() - st) < BIG_MODEL_TIMEOUT)):

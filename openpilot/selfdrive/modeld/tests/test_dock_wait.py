@@ -1,4 +1,4 @@
-"""How modeld waits for the Chestnut: a remote start gives the dock no power until the driver presses START.
+"""How modeld waits for the Chestnut: a remote start gives the dock no power until the driver gets in with the key.
 The scenarios are those of the daily branch."""
 from types import SimpleNamespace
 
