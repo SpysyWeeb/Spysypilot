@@ -1,7 +1,7 @@
 # The link to a comma device: format, version 1
 
-Beamline can send the route it is guiding to a comma device over Bluetooth. The comma has its own
-cameras; it uses the route, the phone's position and the roads around it as an input for its driving model. The phone stays the screen.
+Beamline can send the route it is guiding to a comma device over Bluetooth. The comma has its own cameras; it uses the
+route, the phone's position and the roads around it as an input for its driving model. The phone stays the screen.
 The setting is off until the user turns it on. Nothing is sent to any server.
 
 ## Who does what
