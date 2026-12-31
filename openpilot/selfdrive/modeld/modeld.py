@@ -43,6 +43,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import config_realtime_process, set_core_affinity, DT_MDL
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
+from openpilot.system.hardware.chestnut.flash import link_up
 from openpilot.common.transformations.model import get_warp_matrix
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, get_accel_from_plan_horizon, \
@@ -77,6 +78,27 @@ LONG_SMOOTH_SECONDS = 0.3
 MIN_LAT_CONTROL_SPEED = 0.3
 FIT_PULL_AWAY_SPEED = 0.3
 BIG_MODEL_TIMEOUT = 60
+
+
+def not_parked(sm: SubMaster) -> str | None:
+  # why the car is not parked, or None while it is. checked about once a second, so a carState since the last check is
+  # fresh; the gear can outlive its CAN message, so valid CAN and standing still are required too. a read that raises
+  # counts as not parked, so the wait ends on the small model instead of taking modeld down
+  try:
+    sm.update(0)
+    cs = sm['carState']
+    if not sm.updated['carState']:
+      return "no carState"
+    if not cs.canValid:
+      return "CAN invalid"
+    if cs.gearShifter != car.CarState.GearShifter.park:
+      return f"gear {cs.gearShifter}"
+    if cs.vEgo >= 1.0:
+      return "moving"
+    return None
+  except Exception:
+    cloudlog.exception("chestnut link wait: carState read failed")
+    return "carState error"
 
 
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
@@ -757,6 +779,25 @@ def main(demo=False):
   # for the Reality View (parallax/reality), only when its toggle is on: a copy of the vision features after the driving output is sent
   reality_features = ModelFeatures() if params.get_bool("RealityView") else None
   if CHESTNUT:
+    # a connected cable starts this before chestnut enumerates: wait for it no longer than the loader does, so the link wait
+    # below never runs on a cable with no chestnut behind it
+    link = False
+    try:
+      wait_for_chestnut()
+    except TimeoutError:
+      cloudlog.warning("chestnut did not enumerate, skipping big model")
+    else:
+      # chestnut can enumerate before its PCIe link is up due to varying 12V power behavior across cars,
+      # and tinygrad checks the link only once. only start a load that can reach the GPU.
+      # a remote start powers the dock only when the driver presses START: past the timeout, keep waiting while the car
+      # is parked, reading the link without another power request
+      car_sm, reason = SubMaster(['carState']), None
+      while not (link := link_up(request=(waited := time.monotonic() - st) < BIG_MODEL_TIMEOUT)):
+        if (reason := not_parked(car_sm)) and waited >= BIG_MODEL_TIMEOUT:
+          break
+        time.sleep(1)
+      cloudlog.event("chestnut link wait ended", link=link, waited=round(time.monotonic() - st, 1),
+                     reason="link up" if link else reason, error=True)
     big_model = None
     def load_big():
       nonlocal big_model
@@ -767,17 +808,13 @@ def main(demo=False):
         big_model = m
       except Exception:
         cloudlog.exception("big model load failed")
-    loader = threading.Thread(target=load_big, daemon=True)
-    loader.start()
-    loader.join(BIG_MODEL_TIMEOUT)
+    if link:
+      loader = threading.Thread(target=load_big, daemon=True)
+      loader.start()
+      loader.join(BIG_MODEL_TIMEOUT)
     model = big_model
-    if big_model is None and not params.get_bool("ChestnutRetry"):
-      # a crank can cut the chestnut power during the load, retry once with an onroad cycle
-      cloudlog.error("chestnut model load failed, cycling onroad to retry")
-      params.put_bool("ChestnutRetry", True)
-      params.put_bool("OnroadCycleRequested", True)
-    else:
-      params.put_bool("ChestnutActive", big_model is not None)
+    # no onroad cycle to retry a failed load, as on the daily branch: it would take the steering away in a drive that has begun
+    params.put_bool("ChestnutActive", model is not None)
 
   small_model = ModelState(cam_w, cam_h, False) if model is None or CHESTNUT else None
   if model is None:

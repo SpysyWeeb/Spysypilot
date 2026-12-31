@@ -23,13 +23,14 @@ The comma then steers along the route by Sometimes-On-Lateral (SOL), the way of 
 
 - With a blinker on, the model decides about the lane change or the turn itself. The blind spot monitor of the car only gives a warning, it does not hold the model back.
 - The big model loads for a while after the start. A press before that does nothing: press again when it is there.
+- After a remote start the Chestnut gets its power only when the driver presses START. The comma waits for it as long as the car is parked, the way of the `daily` branch (not yet proven in the car). After "Big Model Failed" the small model steers, without the route.
 - Hands on the wheel count as watching the road, the foot on the gas does not while only the steering is on.
 - The car's own lane keeping does not work on this branch, as with every openpilot. Its emergency braking stays as it is.
 - Only Hyundai, Kia and Genesis cars of the older CAN kind that keep their own cruise control are steered. It is made for a 2021 Palisade. Every other car is only recorded.
 
 ## How it works
 
-- It starts from comma's `parallax` branch (Parallax V4.4.7).
+- It starts from comma's `parallax` branch: Parallax V4.4.7 on top of the Springbock big model. Parallax reads the route and decides the steering. The small model knows nothing of the route.
 - `phoned` takes the place of `navd`. It holds the Bluetooth connection, turns the route of the phone into `navRoute` and gets the map tiles that `mapsd` asks for from the phone's own maps. The format is in [PROTOCOL.md](openpilot/selfdrive/navigation/phone/PROTOCOL.md).
 - The position comes from the phone (`phoneFix`), because the USB 3 of the Chestnut disturbs the GPS of the comma. Without a good one of the phone the comma uses its own GPS. Both are recorded.
 - Without a word from the phone for 10 seconds the route is dropped.
