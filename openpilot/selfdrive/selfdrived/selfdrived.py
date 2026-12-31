@@ -16,7 +16,6 @@ from openpilot.common.realtime import config_realtime_process, Priority, Ratekee
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.gps import get_gps_location_service
 
-from openpilot.selfdrive.car import RECORD_ONLY
 from openpilot.selfdrive.car.car_events import CarEvents
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.blinker_alert import blinker_events
@@ -27,6 +26,7 @@ from openpilot.selfdrive.selfdrived.route_notice import RouteNotice
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.steer_limit import SteerLimit
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
+from openpilot.spysypilot.aol.aol import AolDriver
 
 from openpilot.common.version import get_build_metadata
 from openpilot.common.hardware import HARDWARE
@@ -64,7 +64,6 @@ class SelfdriveD:
       cloudlog.info("selfdrived got CarParams")
     else:
       self.CP = CP
-    self.passive = RECORD_ONLY or self.CP.passive
 
     self.car_events = CarEvents(self.CP)
 
@@ -78,7 +77,7 @@ class SelfdriveD:
     self.big_model_ready_t = 0.
 
     # Setup sockets
-    self.pm = messaging.PubMaster(['selfdriveState', 'onroadEvents'])
+    self.pm = messaging.PubMaster(['selfdriveState', 'onroadEvents', 'spysydriveStateSP'])
 
     self.gps_location_service = get_gps_location_service(self.params)
     self.gps_packets = [self.gps_location_service]
@@ -143,6 +142,7 @@ class SelfdriveD:
     self.dm_lockout_set = False
     self.dm_uncertain_alerted = False
     self.state_machine = StateMachine()
+    self.aol = AolDriver(self)
     self.rk = Ratekeeper(100, print_delay_threshold=None)
 
     # Determine startup event
@@ -151,7 +151,7 @@ class SelfdriveD:
       self.startup_event = None
     if not car_recognized:
       self.startup_event = EventName.startupNoCar
-    elif car_recognized and self.passive:
+    elif car_recognized and self.CP.passive:
       self.startup_event = EventName.startupNoControl
     elif self.CP.secOcRequired and not self.CP.secOcKeyAvailable:
       self.startup_event = EventName.startupNoSecOcKey
@@ -159,7 +159,7 @@ class SelfdriveD:
     set_offroad_alert("Offroad_CarUnrecognized", not car_recognized)
     if not car_recognized and openpilot_enabled:
       self.events.add(EventName.carUnrecognized, static=True)
-    elif self.passive:
+    elif self.CP.passive:
       self.events.add(EventName.dashcamMode, static=True)
 
   def update_events(self, CS):
@@ -190,7 +190,7 @@ class SelfdriveD:
     # soft disable if the big model fails
     if big_active:
       self.big_model_active = True
-    if not self.enabled and not model_unavailable:
+    if not self.enabled and not self.aol.enabled and not model_unavailable:
       self.big_model_active = False
 
     if self.sm.recv_frame['lateralManeuverPlan'] > 0:
@@ -222,7 +222,7 @@ class SelfdriveD:
       self.events.add(EventName.routeReceived)
 
     # Don't add any more events while in dashcam mode
-    if self.passive:
+    if self.CP.passive:
       return
 
     # Block resume if cruise never previously enabled
@@ -553,16 +553,18 @@ class SelfdriveD:
     return CS
 
   def update_alerts(self, CS):
+    pers = LONGITUDINAL_PERSONALITY_MAP[self.personality]
+    callback_args = [self.CP, CS, self.sm, self.is_metric, self.state_machine.soft_disable_timer, pers]
+    aol_alerts = self.aol.create_alerts(callback_args)
+
     clear_event_types = set()
-    if ET.WARNING not in self.state_machine.current_alert_types:
+    if ET.WARNING not in self.state_machine.current_alert_types and not self.aol.active and not aol_alerts:
       clear_event_types.add(ET.WARNING)
     if self.enabled:
       clear_event_types.add(ET.NO_ENTRY)
 
-    pers = LONGITUDINAL_PERSONALITY_MAP[self.personality]
-    alerts = self.events.create_alerts(self.state_machine.current_alert_types, [self.CP, CS, self.sm, self.is_metric,
-                                                                                self.state_machine.soft_disable_timer, pers])
-    self.AM.add_many(self.sm.frame, alerts)
+    alerts = self.events.create_alerts(self.state_machine.current_alert_types, callback_args)
+    self.AM.add_many(self.sm.frame, alerts + aol_alerts)
     self.AM.process_alerts(self.sm.frame, clear_event_types)
 
   def publish_selfdriveState(self, CS):
@@ -597,11 +599,14 @@ class SelfdriveD:
   def step(self):
     CS = self.data_sample()
     self.update_events(CS)
-    if not self.passive and self.initialized:
+    if not self.CP.passive and self.initialized:
       self.enabled, self.active = self.state_machine.update(self.events)
+      self.aol.update_events(CS)
+      self.aol.update(CS)
     self.update_alerts(CS)
 
     self.publish_selfdriveState(CS)
+    self.aol.publish(self.pm)
 
     self.CS_prev = CS
 

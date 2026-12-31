@@ -2,11 +2,30 @@
 
 Test branch of [Spysypilot](https://github.com/SpysyWeeb/Spysypilot); see the [`daily`](https://github.com/SpysyWeeb/Spysypilot/tree/daily) branch for the one in use. This fork is entirely vibe-coded, is a personal project, and is **not meant for others to use**. Anyone is welcome to try it at their own risk.
 
-> ⚠️ In progress, awaiting its first test on a comma 3X. **This branch only records: the comma cannot engage.** The driver drives, and no setting changes that.
+> ⚠️ In progress. The steering awaits its first drive on a comma 3X. **The comma only steers: the driver controls the speed, with the pedals or with the car's own cruise control, and no setting changes that.** Hands on the wheel, eyes on the road: the driver slows down for every turn and takes over whenever the model is wrong.
 
 ## What it does
 
-[Beamline](https://github.com/SpysyWeeb/beamline) is an offline navigation app for Android. While it guides a trip, it sends the route over Bluetooth to the comma, and the Parallax driving model reads that route and the roads around it. No Mapbox, no map on the comma's screen, nothing to do for the driver after pairing once. The recording then shows what the model would have planned with the route.
+[Beamline](https://github.com/SpysyWeeb/beamline) is an offline navigation app for Android. While it guides a trip, it sends the route over Bluetooth to the comma, and the Parallax driving model reads that route and the roads around it. No Mapbox, no map on the comma's screen, nothing to do for the driver after pairing once.
+
+The comma then steers along the route by Sometimes-On-Lateral (SOL), the way of the `daily` branch: with or without cruise control.
+
+## Driving with it
+
+| | |
+|---|---|
+| Steering on or off | the main button of the cruise control, or the lane keeping button, which changes only the steering |
+| Brake, gas | the steering stays on |
+| Standstill, open door, parking brake | the steering pauses and goes on afterwards |
+| Reverse, park | the steering goes off, until the next press |
+| Speed | the driver, or the car's own cruise control. The comma does not brake for a turn, a light or a stop sign, and does not start off by itself |
+| Border of the screen | blue: it steers. Green: it steers and the car's cruise control is on. Gray: the driver steers with it. Dark: it does not steer |
+
+- With a blinker on, the model decides about the lane change or the turn itself. The blind spot monitor of the car only gives a warning, it does not hold the model back.
+- The big model loads for a while after the start. A press before that does nothing: press again when it is there.
+- Hands on the wheel count as watching the road, the foot on the gas does not while only the steering is on.
+- The car's own lane keeping does not work on this branch, as with every openpilot. Its emergency braking stays as it is.
+- Only Hyundai, Kia and Genesis cars of the older CAN kind that keep their own cruise control are steered. It is made for a 2021 Palisade. Every other car is only recorded.
 
 ## How it works
 
@@ -15,8 +34,9 @@ Test branch of [Spysypilot](https://github.com/SpysyWeeb/Spysypilot); see the [`
 - The position comes from the phone (`phoneFix`), because the USB 3 of the Chestnut disturbs the GPS of the comma. Without a good one of the phone the comma uses its own GPS. Both are recorded.
 - Without a word from the phone for 10 seconds the route is dropped.
 - Parked, the comma shuts down by the rule of the `daily` branch: 12.0 V, corrected for what the comma itself draws, and 60 Wh. With the stock rule a copy of the drives over Wi-Fi switched it off within minutes.
-- "Route received" shows for 4 seconds, once a trip, as soon as nothing but "Dashcam Mode" is on the screen.
-- `RECORD_ONLY` in `openpilot/selfdrive/car/__init__.py` makes every car passive: the panda gets the mode without output, and `selfdrived` never engages.
+- "Route received" shows for 4 seconds, once a trip, as soon as no other alert is on the screen.
+- `STEER_ONLY` in `openpilot/selfdrive/car/__init__.py` leaves the speed to the car: openpilot's speed control stays off whatever the settings say.
+- SOL is in `openpilot/spysypilot/aol`. The panda allows the steering by itself, in `opendbc/safety/aol.h`: it wants to see the driver's button and the word of openpilot, and it keeps the limits of openpilot for the strength of the steering. The car's cruise control alone is no permission.
 - Bluetooth needs a system with it: AGNOS 20.8.4, made and published by [StarPilot](https://gitlab.com/StarPilotHQ/starpilot).
 
 ## Setting it up on a comma 3X

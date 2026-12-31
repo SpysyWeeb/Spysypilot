@@ -40,7 +40,8 @@ class CapturedMessages(dict):
     super().__init__()
     self.sock = {'sendcan': None}
     self.logMonoTime = {}
-    self.valid = {'lateralManeuverPlan': False, 'driverAssistance': False}
+    self.valid = {'lateralManeuverPlan': False, 'driverAssistance': False, 'spysydriveStateSP': True}
+    self.alive = {'spysydriveStateSP': True}
     self.packet = None
 
   def all_checks(self):
@@ -76,7 +77,7 @@ def replay_can(events, speeds):
     patch.object(messaging, 'SubMaster', return_value=bus),
     patch.object(card, 'Params', return_value=params),
     patch.object(controlsd, 'Params', return_value=params),
-    patch.object(card, 'RECORD_ONLY', False),
+    patch.object(card, 'STEER_ONLY', False),
   ):
     device = card.Car(CI=CarInterface(cp), RI=CarInterface.RadarInterface(cp))
     controls = controlsd.Controls()
@@ -85,7 +86,7 @@ def replay_can(events, speeds):
   planner = LongitudinalPlanner(cp, init_v=float(speeds[0]))
   parser = CANParser(DBC[platform][Bus.party], [(STEERING, 50), (LONGITUDINAL, 25)], CANBUS.party)
   for name in ('selfdriveState', 'controlsState', 'carState', 'carOutput', 'vehicleParameters', 'radarState',
-               'lateralDelay', 'driverMonitoringState'):
+               'lateralDelay', 'driverMonitoringState', 'spysydriveStateSP'):
     bus[name] = getattr(messaging.new_message(name), name)
   bus['onroadEvents'] = []
   bus['selfdriveState'].enabled = bus['selfdriveState'].active = True

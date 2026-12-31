@@ -53,7 +53,24 @@ struct PhonePairing @0xda96579883444c35 {
   known @3 :Bool;  # the phone of the code was paired before: nothing tells when it has confirmed
 }
 
-struct CustomReserved4 @0x80ae746ee2596b11 {
+# steering without cruise control (SOL), openpilot/spysypilot/aol
+struct SpysydriveStateSP @0x80ae746ee2596b11 {
+  aol @0 :AolState;
+}
+
+struct AolState @0xcfe2a93b1d754086 {
+  state @0 :AolStateEnum;
+  enabled @1 :Bool;
+  active @2 :Bool;
+  available @3 :Bool;
+
+  enum AolStateEnum {
+    disabled @0;
+    paused @1;
+    enabled @2;
+    softDisabling @3;
+    overriding @4;
+  }
 }
 
 struct CustomReserved5 @0xa5cd762cd951a455 {

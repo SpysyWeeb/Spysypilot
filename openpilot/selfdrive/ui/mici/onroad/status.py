@@ -10,7 +10,7 @@ from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.system.ui.lib.application import gui_app
 
 OVERRIDE_HOLD = 0.3
-STATUSES = tuple(UIStatus)
+STATUSES = tuple(s for s in UIStatus if s != UIStatus.AOL_ACTIVE)  # AOL_ACTIVE looks like ENGAGED here
 
 
 def lerp_color(a: rl.Color, b: rl.Color, t: float) -> rl.Color:
@@ -30,8 +30,9 @@ class StatusFade:
       now = rl.get_time()
       if ui_state.status == UIStatus.OVERRIDE:
         self._override_time = now
-      held = ui_state.status == UIStatus.ENGAGED and now - self._override_time < OVERRIDE_HOLD
-      status = UIStatus.OVERRIDE if held else ui_state.status
+      status = UIStatus.ENGAGED if ui_state.status == UIStatus.AOL_ACTIVE else ui_state.status
+      if status == UIStatus.ENGAGED and now - self._override_time < OVERRIDE_HOLD:
+        status = UIStatus.OVERRIDE
       self._weights.update(np.array([status == s for s in STATUSES], dtype=float))
     return self._weights.x
 

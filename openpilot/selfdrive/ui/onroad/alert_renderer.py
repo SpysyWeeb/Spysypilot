@@ -89,7 +89,7 @@ def get_alert(sm: messaging.SubMaster) -> Alert | None:
     if COMMA_HARDWARE and not waiting_for_startup:
       ss_missing = time.monotonic() - sm.recv_time['selfdriveState']
       if ss_missing > SELFDRIVE_STATE_TIMEOUT:
-        if ss.enabled and (ss_missing - SELFDRIVE_STATE_TIMEOUT) < SELFDRIVE_UNRESPONSIVE_TIMEOUT:
+        if (ss.enabled or sm['spysydriveStateSP'].aol.enabled) and (ss_missing - SELFDRIVE_STATE_TIMEOUT) < SELFDRIVE_UNRESPONSIVE_TIMEOUT:
           return ALERT_CRITICAL_TIMEOUT
         return ALERT_CRITICAL_REBOOT
 

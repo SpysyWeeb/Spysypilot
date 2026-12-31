@@ -18,9 +18,11 @@ from opendbc.car.carlog import carlog
 from opendbc.car.fw_versions import ObdCallback
 from opendbc.car.car_helpers import get_car, interfaces
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
+from opendbc.safety import ALTERNATIVE_EXPERIENCE
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
-from openpilot.selfdrive.car import RECORD_ONLY
+from openpilot.selfdrive.car import STEER_ONLY
 from openpilot.selfdrive.car.cruise import VCruiseHelper
+from openpilot.spysypilot.aol import aol_supported
 
 REPLAY = "REPLAY" in os.environ
 
@@ -91,8 +93,7 @@ class Car:
         if len(can.can) > 0:
           break
 
-      # record only: the car's own cruise control works, so its state is the one to read
-      alpha_long_allowed = self.params.get_bool("AlphaLongitudinalEnabled") and not RECORD_ONLY
+      alpha_long_allowed = self.params.get_bool("AlphaLongitudinalEnabled") and not STEER_ONLY
 
       cached_params = None
       cached_params_raw = self.params.get("CarParamsCache")
@@ -114,7 +115,9 @@ class Car:
     self.CP.alternativeExperience = 0
     openpilot_enabled_toggle = self.params.get_bool("OpenpilotEnabledToggle")
     controller_available = self.CI.CC is not None and openpilot_enabled_toggle and not self.CP.dashcamOnly
-    self.CP.passive = RECORD_ONLY or not controller_available or self.CP.dashcamOnly
+    self.CP.passive = not controller_available or self.CP.dashcamOnly or (STEER_ONLY and not aol_supported(self.CP))
+    if STEER_ONLY and not self.CP.passive:
+      self.CP.alternativeExperience |= ALTERNATIVE_EXPERIENCE.AOL_ENABLE
     if self.CP.passive:
       safety_config = structs.CarParams.SafetyConfig()
       safety_config.safetyModel = structs.CarParams.SafetyModel.noOutput

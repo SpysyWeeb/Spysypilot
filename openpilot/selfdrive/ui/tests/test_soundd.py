@@ -10,7 +10,7 @@ AudibleAlert = log.SelfdriveState.AudibleAlert
 
 class TestSoundd(OpenpilotTestCase):
   def test_check_selfdrive_timeout_alert(self, mocker):
-    sm = SubMaster(['selfdriveState'])
+    sm = SubMaster(['selfdriveState', 'spysydriveStateSP'])
     pm = PubMaster(['selfdriveState'])
 
     cs = messaging.new_message('selfdriveState')

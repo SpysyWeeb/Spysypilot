@@ -1,3 +1,3 @@
-# This branch only records what the model plans: the driver drives, and the comma never controls the car. No setting changes it.
-# card makes every car passive with it, so that the panda sends nothing and the car's own assistance keeps working, and selfdrived never engages
-RECORD_ONLY = True
+# On this branch openpilot only steers: the driver controls the speed, with the pedals or with the car's own cruise control.
+# No setting changes it. Cars that SOL does not support (openpilot/spysypilot/aol) are only recorded.
+STEER_ONLY = True

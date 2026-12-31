@@ -3,7 +3,7 @@ import time
 import threading
 from collections.abc import Callable
 from enum import Enum
-from openpilot.cereal import messaging, log
+from openpilot.cereal import messaging, log, custom
 from opendbc.car.structs import car
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
@@ -29,6 +29,7 @@ class UIStatus(Enum):
   DISENGAGED = "disengaged"
   ENGAGED = "engaged"
   OVERRIDE = "override"
+  AOL_ACTIVE = "aol_active"  # steering without cruise control
 
 
 class ChestnutState(Enum):
@@ -68,6 +69,7 @@ class UIState:
         "wideRoadCameraState",
         "managerState",
         "selfdriveState",
+        "spysydriveStateSP",
         "longitudinalPlan",
         "gpsLocationExternal",
         "gpsLocation",
@@ -146,7 +148,7 @@ class UIState:
 
   @property
   def engaged(self) -> bool:
-    return self.started and self.sm["selfdriveState"].enabled
+    return self.started and (self.sm["selfdriveState"].enabled or self.sm["spysydriveStateSP"].aol.enabled)
 
   def is_onroad(self) -> bool:
     return self.started
@@ -218,7 +220,16 @@ class UIState:
       ss = self.sm["selfdriveState"]
       state = ss.state
 
-      if state in (log.SelfdriveState.OpenpilotState.preEnabled, log.SelfdriveState.OpenpilotState.overriding):
+      if self.sm["spysydriveStateSP"].aol.available:
+        # the driver controls the speed: the colour shows the steering
+        aol = self.sm["spysydriveStateSP"].aol
+        if not aol.active or not self.sm.alive["spysydriveStateSP"]:
+          self.status = UIStatus.DISENGAGED
+        elif aol.state == custom.AolState.AolStateEnum.overriding:
+          self.status = UIStatus.OVERRIDE
+        else:
+          self.status = UIStatus.ENGAGED if ss.enabled else UIStatus.AOL_ACTIVE
+      elif state in (log.SelfdriveState.OpenpilotState.preEnabled, log.SelfdriveState.OpenpilotState.overriding):
         self.status = UIStatus.OVERRIDE
       else:
         self.status = UIStatus.ENGAGED if ss.enabled else UIStatus.DISENGAGED

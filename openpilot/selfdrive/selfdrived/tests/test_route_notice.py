@@ -27,6 +27,7 @@ class TestRouteNotice(OpenpilotTestCase):
   def setup_method(self):
     platform = CAR.HYUNDAI_PALISADE
     cp = interfaces[platform].get_params(platform, gen_empty_fingerprint(), [], alpha_long=False, is_release=False, docs=False)
+    cp.passive = True
     self.selfdrive = SelfdriveD(car.CarParams.from_bytes(cp.to_bytes()).__enter__())
 
   def shown(self, seconds: float, points: int | None = None, event=None) -> list[tuple[str, float]]:

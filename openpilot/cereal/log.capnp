@@ -578,7 +578,7 @@ struct PandaState @0xa7649e2575e4591e {
 
   # these fields are not used by openpilot, but they're
   # reserved for forks building alternate experiences.
-  controlsAllowedRESERVED1 @38 :Bool;
+  lateralAllowed @38 :Bool;
   controlsAllowedRESERVED2 @39 :Bool;
 
   nmiReset @40 :Bool;
@@ -2742,7 +2742,7 @@ struct Event {
     dictation @108 :Custom.Dictation;
     phoneFix @109 :Custom.PhoneFix;
     phonePairing @110 :Custom.PhonePairing;
-    customReserved4 @111 :Custom.CustomReserved4;
+    spysydriveStateSP @111 :Custom.SpysydriveStateSP;
     customReserved5 @112 :Custom.CustomReserved5;
     customReserved6 @113 :Custom.CustomReserved6;
     customReserved7 @114 :Custom.CustomReserved7;
