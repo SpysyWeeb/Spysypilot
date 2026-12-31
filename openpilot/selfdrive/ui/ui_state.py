@@ -71,6 +71,7 @@ class UIState:
         "longitudinalPlan",
         "gpsLocationExternal",
         "gpsLocation",
+        "phoneFix",
         "navInstruction",
         "navModelInput",
         "carOutput",

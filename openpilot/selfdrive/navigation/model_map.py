@@ -246,6 +246,8 @@ class ModelMap:
 
   def place(self, gps, fix_time, now, speed, course_speed):
     """Meters along the route at now + LEAD_S, or None when the car is not on it."""
+    if self.progress is not None:
+      fix_time = max(fix_time, self.progress[0])  # after a change of the receiver: older than the one before, it says nothing new
     if self.progress is None or self.progress[0] != fix_time:
       if self.trained >= 2:  # the older heads keep the place that their maps had in training
         self.tracker.look(self.course.degrees, self.driven_at(fix_time))
@@ -256,7 +258,7 @@ class ModelMap:
                for d in (-navinput.CHORD_M, navinput.CHORD_M)]
       course = np.degrees(np.arctan2(along[1][0] - along[0][0], along[1][1] - along[0][1]))
       turned = abs((gps.bearingDeg - course + 180) % 360 - 180)
-      self.off_route = bool(np.hypot(*(point - spot)) > OFF_ROUTE_M or (course_speed > COURSE_SPEED and turned > OFF_ROUTE_DEG))
+      self.off_route = bool(np.hypot(*(point - spot)) > OFF_ROUTE_M or (min(course_speed, gps.speed) > COURSE_SPEED and turned > OFF_ROUTE_DEG))
       self.progress = fix_time, s
     if self.off_route:
       return None

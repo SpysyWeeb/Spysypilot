@@ -10,7 +10,7 @@ import numpy as np
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.modeld.parallax import mapinput, navinput
 from openpilot.selfdrive.navigation import course, model_map
-from openpilot.selfdrive.navigation.helpers import GPS_DELAY_S, latest_gps_source
+from openpilot.selfdrive.navigation.helpers import GPS_DELAY_S, latest_gps_source, measured_at
 from openpilot.selfdrive.navigation.model_map import ModelMap, TileLoader, limits_at, tiles_around
 from openpilot.selfdrive.navigation.route import METERS_PER_DEGREE, RouteTracker
 from openpilot.selfdrive.navigation.tiles import ArchiveChanged
@@ -295,6 +295,65 @@ class TestModelMap(unittest.TestCase):
     self.gps.hasFix = False
     vars(phone).update(horizontalAccuracy=30., speed=0., hasBearing=False)  # it stands: enough to get the tiles around it
     self.assertEqual(latest_gps_source(self.sm), 'phoneFix')
+
+  def drive_with_the_phone(self, rows, age, phase, own=lambda t: False):
+    """mapsd's loop with a fix of the phone each second, for a drive of (speed, deg/s to the right, reverse) at 20 Hz on the plane.
+    own: the comma has a fix too, and that of the phone is weak. Yields (s, the car's course, m driven, the place on the route) for every map"""
+    self.map.driven.clear()
+    self.sm.valid = {'gpsLocation': False, 'gpsLocationExternal': False, 'phoneFix': False}
+    x = y = course = driven = 0.
+    past = []
+    for i, (speed, yaw, reverse) in enumerate(rows):
+      now = 1000 + i * .05
+      course += yaw * .05
+      step = speed * .05 * (-1 if reverse else 1)
+      x, y, driven = x + step * np.sin(np.radians(course)), y + step * np.cos(np.radians(course)), driven + step
+      past.append({'longitude': x * NORTH, 'latitude': y * NORTH, 'bearingDeg': (course + 180 * reverse) % 360 if speed > 1. else 0., 'speed': speed,
+                   'hasBearing': speed > 1.})
+      vars(self.car).update(vEgo=speed, gearShifter=model_map.GearShifter.reverse if reverse else 'drive')
+      self.motion.angularVelocityDevice.z = np.radians(yaw)
+      weak = own(i * .05)
+      if i % 2 == 0 and i >= 4:
+        self.sm.valid['gpsLocationExternal'], self.sm.recv_time['gpsLocationExternal'] = weak, now
+        vars(self.gps).update(past[-5], horizontalAccuracy=2.)
+      if i % 20 == phase and i >= age * 20:
+        self.sm.valid['phoneFix'], self.sm.recv_time['phoneFix'] = True, now
+        phone = SimpleNamespace(**past[-1 - round(age * 20)], horizontalAccuracy=30. if weak else 4., age=age)
+        self.sm.__getitem__.side_effect = {'gpsLocationExternal': self.gps, 'phoneFix': phone, 'carState': self.car, 'deviceMotion': self.motion}.get
+      with patch.object(time, 'monotonic', return_value=now):
+        self.map.look(self.sm)
+        source = latest_gps_source(self.sm)
+        if i % 4 == 0 and source is not None:
+          yield i * .05, course, driven, self.map.place(self.sm[source], measured_at(self.sm, source), now, speed, speed)
+
+  def test_drives_with_the_phone(self):
+    """Its fixes are older and rarer than the ones of the comma"""
+    def route(*points):
+      self.map = ModelMap(drawing(3))
+      self.map.course.save = False
+      self.map.set_route(SimpleNamespace(maneuvers=[], speedLimits=[]), RouteTracker(np.array(points) * NORTH))
+
+    for age in (.3, .6, .9):
+      for phase in range(0, 20, 3):
+        with self.subTest(age=age, phase=phase):
+          route((0, 0), (0, 50), (300, 50))  # a right turn, 30 deg/s
+          for _, way, _, place in self.drive_with_the_phone([(5., 0., False)] * 160 + [(5., 30., False)] * 60 + [(5., 0., False)] * 60, age, phase):
+            self.assertIsNotNone(place)
+            self.assertLess(abs((self.map.course.degrees - way + 180) % 360 - 180), 12.)
+          route((0, 0), (0, -300))  # south, a launch from a red light
+          stop = [(5., 60., False)] * 60 + [(0., 0., False)] * 60
+          for t, _, _, place in self.drive_with_the_phone(stop + [(min(k * .15, 15.), 0., False) for k in range(100)], age, phase):
+            if t > 6:
+              self.assertIsNotNone(place)
+          route((0, 0), (0, 300))  # backs out, then D: the course stays the one of the front
+          back = [(5., 0., False)] * 40 + [(2., 0., True)] * 60 + [(0., 0., True)] * 4
+          for t, _, _, _ in self.drive_with_the_phone(back + [(0., 0., False)] * 80, age, phase):
+            if t > 3:
+              self.assertLess(abs((self.map.course.degrees + 180) % 360 - 180), 1.)
+          route((0, 0), (0, 3000))  # the comma has the better fix for some seconds
+          for t, _, driven, place in self.drive_with_the_phone([(30., 0., False)] * 280, age, phase, own=lambda t: 4 < t < 8):
+            if t > 2:
+              self.assertAlmostEqual(place, driven + 30 * model_map.LEAD_S, delta=2.)
 
   def test_course(self):
     def turn(t, reverse=False, **change):

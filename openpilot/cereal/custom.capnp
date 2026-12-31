@@ -34,7 +34,7 @@ struct Dictation @0xaedffd8f31e7b55d {
   }
 }
 
-# the position of the driver's phone from its own receiver, only for the log: to compare it with the comma's GPS
+# the position of the driver's phone from its own receiver, the first choice for the map of the model
 struct PhoneFix @0xf35cc4560bbf6ec2 {
   longitude @0 :Float64;
   latitude @1 :Float64;

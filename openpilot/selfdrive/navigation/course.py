@@ -1,6 +1,7 @@
 """The car's own course: where its front points, from the GPS and the gear. navd asks for a route with it, mapsd draws the map of the model with it."""
 import json
 import time
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +12,7 @@ from openpilot.common.hardware.hw import Paths
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.utils import atomic_write
 from openpilot.selfdrive.modeld.parallax import mapinput
-from openpilot.selfdrive.navigation.helpers import latest_gps_source
+from openpilot.selfdrive.navigation.helpers import GPS_DELAY_S, latest_gps_source, measured_at
 from openpilot.selfdrive.navigation.route import local_meters
 
 GearShifter = car.CarState.GearShifter
@@ -31,6 +32,7 @@ class CarCourse:
     self.gear = False, -np.inf  # (reverse, since when)
     self.last = -np.inf  # the last update
     self.turned = 0.  # degrees to the right since the start
+    self.history: deque = deque(maxlen=100)  # (time, turned), 5 s
     self.save = save  # one process keeps the file
     self.parked = Path(Paths.comma_home() if PC else '/data') / 'navigation' / 'parked.json'
     self.parked_course = None  # the one in the file
@@ -41,14 +43,16 @@ class CarCourse:
     try:
       source, turning = latest_gps_source(sm), sm['deviceMotion'].angularVelocityDevice
       self.turn(sm[source] if source is not None else None, sm['carState'].gearShifter == GearShifter.reverse, time.monotonic(),
-                abs(sm['carState'].vEgo), np.degrees(turning.z) if turning.valid else 0.)
+                abs(sm['carState'].vEgo), np.degrees(turning.z) if turning.valid else 0.,
+                measured_at(sm, source) + GPS_DELAY_S if source is not None else None)
     except Exception:
       if not self.failed:
         cloudlog.exception("navigation: the car's course failed")
       self.failed = True
 
-  def turn(self, gps, reverse, now, speed, yaw):
-    """speed: of the wheels, m/s; yaw: deg/s to the right. The GPS gives the course while the car drives. Else (into a parking space, no good fix)
+  def turn(self, gps, reverse, now, speed, yaw, came=None):
+    """speed: of the wheels, m/s; yaw: deg/s to the right; came: when a fix of this age comes in training, None = now. The GPS gives the course while the
+    car drives, and it turns with the car until the next fix: the phone has one only each second. Else (into a parking space, no good fix)
     the last course turns with the car. A parked car does not turn: its last course is there again at the next start."""
     elapsed, self.last = now - self.last, now
     if reverse != self.gear[0]:
@@ -56,10 +60,13 @@ class CarCourse:
     drives = speed > mapinput.STANDS
     turned = float(yaw * elapsed) if self.turns and drives and elapsed < MAX_GAP_S else 0.
     self.turned += turned
+    self.history.append((now, self.turned))
+    came = now if came is None else came
+    since = self.turned - float(np.interp(came, *np.array(self.history).T))
     bearing, gps_speed, accuracy = (gps.bearingDeg, gps.speed, gps.horizontalAccuracy) if gps is not None else (0., 0., np.inf)
-    if now - self.gear[1] <= GEAR_S:
+    if came - self.gear[1] <= GEAR_S:
       gps_speed = 0.
-    self.degrees = mapinput.hold_course(self.degrees, bearing, gps_speed, reverse, accuracy if self.turns else 0., turned)
+    self.degrees = mapinput.hold_course(self.degrees, bearing + since, gps_speed, reverse, accuracy if self.turns else 0., turned)
     if accuracy > GPS_ACCURACY_M or (drives if self.turns else gps.speed > mapinput.COURSE_SPEED):
       return
     if self.degrees is None:
