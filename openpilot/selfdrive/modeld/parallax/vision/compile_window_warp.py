@@ -45,7 +45,8 @@ if __name__ == '__main__':
   parser.add_argument('height', type=int)
   parser.add_argument('output')
   args = parser.parse_args()
-  sizes = [window_bytes(s) for s in SIZES]
+  windows = SIZES[args.width, args.height]
+  sizes = [window_bytes(s) for s in windows]
   specs = {'input_frame': ((sum(sizes),), np.dtype(np.uint8).str, Device.DEFAULT), 'M_inv': ((2, 3, 3), np.dtype(np.float32).str, Device.DEFAULT),
            'start': ((2, 2), np.dtype(np.int32).str, Device.DEFAULT)}
 
@@ -61,7 +62,7 @@ if __name__ == '__main__':
   @TinyJit(prune=True)
   def run(input_frame, M_inv, start):
     parts = (input_frame[:sizes[0]], input_frame[sizes[0]:])
-    return Tensor.stack(*(prepare(parts[i], M_inv[i], start[i], SIZES[i], args.width, args.height) for i in (0, 1)))
+    return Tensor.stack(*(prepare(parts[i], M_inv[i], start[i], windows[i], args.width, args.height) for i in (0, 1)))
 
   expected = benchmark(run, **(inputs := make_inputs(42)))
   for _ in range(3):

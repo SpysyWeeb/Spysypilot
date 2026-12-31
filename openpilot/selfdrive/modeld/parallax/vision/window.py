@@ -10,8 +10,11 @@ import numpy as np
 
 from openpilot.common.transformations.model import MEDMODEL_INPUT_SIZE
 
-# rows, columns for the narrow and the wide camera: room for every calibration that calibrationd allows (337 x 662, 263 x 519 pixels)
-SIZES = ((368, 704), (288, 544))
+# size of the pictures -> rows, columns for the narrow and the wide camera: room for every calibration that calibrationd allows
+SIZES = {
+  (1344, 760): ((368, 704), (288, 544)),  # comma four, 337 x 662 and 263 x 519 pixels
+  (1928, 1208): ((800, 1568), (384, 736)),  # comma 3X, 786 x 1544 and 371 x 703 pixels with the margins
+}
 MARGIN = 4  # px, for the rounding of the warp, two in the chroma
 CORNERS = np.array([[x, y, 1.] for x in (0, MEDMODEL_INPUT_SIZE[0] - 1) for y in (0, MEDMODEL_INPUT_SIZE[1] - 1)]).T
 

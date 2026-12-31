@@ -110,7 +110,7 @@ def fuse(parts: list[tuple[UOp, list]]) -> tuple[UOp, tuple[UOp, ...]]:
   return UOp(Ops.LINEAR, src=tuple(calls)), tuple(slots)
 
 
-def input_offsets(specs):
+def input_offsets(specs, windows):
   """The byte where each input starts in modeld's upload (ModelState.pack_inputs): the transforms, the small inputs, the windows' starts, the pictures"""
   offsets, end = {}, 0
   small = {'M_inv': (2, 3, 3)} | {name: shape for name, (shape, _, _) in specs.items() if f'next_{name}' not in specs and not name.startswith('next_')
@@ -118,7 +118,7 @@ def input_offsets(specs):
   for name, shape in small.items():
     offsets[name] = end
     end += round_up(math.prod(shape) * 4, 128)
-  return offsets | {'input_frame': end}, end + sum(window_bytes(size) for size in SIZES)
+  return offsets | {'input_frame': end}, end + sum(window_bytes(size) for size in windows)
 
 
 def one_program(warp, model, specs, offsets, upload_size):
@@ -158,4 +158,4 @@ if __name__ == '__main__':
   run = runpy.run_path(str(script), run_name='__main__')['run']
   warp = {'kernels': kernels_of(run), 'externs': run.captured._externs, 'names': run.captured.expected_names, 'image': run.captured.ret.uop.base}
   own = [buffer for u in warp['externs'] for buffer in (u.buffer, u.buffer._base)]
-  save(one_program(warp, model, specs, *input_offsets(specs)), output, weight_places(weights), own)
+  save(one_program(warp, model, specs, *input_offsets(specs, SIZES[int(width), int(height)])), output, weight_places(weights), own)

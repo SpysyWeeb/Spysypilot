@@ -543,7 +543,7 @@ class ModelState:
     if self.run_window is not None:
       shapes['start'] = (2, 2)
     npy_size = sum(round_up(math.prod(shape) * 4, 128) for shape in shapes.values())
-    window_sizes = [window_bytes(size) for size in WINDOW_SIZES]
+    window_sizes = [window_bytes(size) for size in WINDOW_SIZES[self.cam[:2]]]
     self.packed_input = np.zeros(npy_size + (2 * self.frame_copy_size if self.run_window is None else sum(window_sizes)), dtype=np.uint8)
     self.input_host = Tensor(self.packed_input, device='NPY')
     self.input_device = self.input_host.to(self.model_device)
@@ -575,8 +575,9 @@ class ModelState:
   def cut_windows(self, bufs: Mapping[str, VisionBuf | np.ndarray]) -> bool:
     """the windows of both pictures into the upload. False: the whole pictures go, a transform needs more than its window"""
     width, height, stride, y_height = self.cam
-    starts = [window_start(tfm, size, width, height) for tfm, size in zip(self.npy['tfm'], WINDOW_SIZES, strict=True)]
-    for i, (key, start, size) in enumerate(zip(self.vision_input_names, starts, WINDOW_SIZES, strict=True)):
+    sizes = WINDOW_SIZES[width, height]
+    starts = [window_start(tfm, size, width, height) for tfm, size in zip(self.npy['tfm'], sizes, strict=True)]
+    for i, (key, start, size) in enumerate(zip(self.vision_input_names, starts, sizes, strict=True)):
       if start is None:
         return False
       self.npy['start'][i] = start
@@ -652,7 +653,7 @@ class ModelState:
     dims = {'desire_pulse': ModelConstants.DESIRE_LEN, 'traffic_convention': 2, 'action_t': 2}
     # the one launch in both orders of the states, then a transform that needs more than the window: the way of the whole pictures is ready too
     self.whole_pictures = -1  # the one of the warm-up is not logged
-    for tfm in (eye, eye, np.diag([3., 3., 1.]).astype(np.float32)) if self.run_window is not None else (eye,):
+    for tfm in (eye, eye, np.diag([4., 4., 1.]).astype(np.float32)) if self.run_window is not None else (eye,):
       with addresses_in_one_piece():
         self.run(dummy_frames, dict.fromkeys(self.vision_input_names, tfm), {k: np.zeros(v, dtype=np.float32) for k, v in dims.items()})
     self.whole_pictures = 0
