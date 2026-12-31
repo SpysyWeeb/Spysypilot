@@ -76,6 +76,7 @@ def replay_can(events, speeds):
     patch.object(messaging, 'SubMaster', return_value=bus),
     patch.object(card, 'Params', return_value=params),
     patch.object(controlsd, 'Params', return_value=params),
+    patch.object(card, 'RECORD_ONLY', False),
   ):
     device = card.Car(CI=CarInterface(cp), RI=CarInterface.RadarInterface(cp))
     controls = controlsd.Controls()

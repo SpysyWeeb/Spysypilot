@@ -19,6 +19,7 @@ from opendbc.car.fw_versions import ObdCallback
 from opendbc.car.car_helpers import get_car, interfaces
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
+from openpilot.selfdrive.car import RECORD_ONLY
 from openpilot.selfdrive.car.cruise import VCruiseHelper
 
 REPLAY = "REPLAY" in os.environ
@@ -90,7 +91,8 @@ class Car:
         if len(can.can) > 0:
           break
 
-      alpha_long_allowed = self.params.get_bool("AlphaLongitudinalEnabled")
+      # record only: the car's own cruise control works, so its state is the one to read
+      alpha_long_allowed = self.params.get_bool("AlphaLongitudinalEnabled") and not RECORD_ONLY
 
       cached_params = None
       cached_params_raw = self.params.get("CarParamsCache")
@@ -112,7 +114,7 @@ class Car:
     self.CP.alternativeExperience = 0
     openpilot_enabled_toggle = self.params.get_bool("OpenpilotEnabledToggle")
     controller_available = self.CI.CC is not None and openpilot_enabled_toggle and not self.CP.dashcamOnly
-    self.CP.passive = not controller_available or self.CP.dashcamOnly
+    self.CP.passive = RECORD_ONLY or not controller_available or self.CP.dashcamOnly
     if self.CP.passive:
       safety_config = structs.CarParams.SafetyConfig()
       safety_config.safetyModel = structs.CarParams.SafetyModel.noOutput
@@ -149,6 +151,10 @@ class Car:
     self.params.put("CarParams", cp_bytes, block=True)
     self.params.put("CarParamsCache", cp_bytes)
     self.params.put("CarParamsPersistent", cp_bytes)
+
+    if self.CP.passive:
+      # pandad waits for it before it sets the safety mode of the CarParams. A car that is controlled gets it in controls_update
+      self.params.put_bool("ControlsReady", True)
 
     self.v_cruise_helper = VCruiseHelper(self.CP)
 

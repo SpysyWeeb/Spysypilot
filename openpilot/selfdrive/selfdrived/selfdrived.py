@@ -16,6 +16,7 @@ from openpilot.common.realtime import config_realtime_process, Priority, Ratekee
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.gps import get_gps_location_service
 
+from openpilot.selfdrive.car import RECORD_ONLY
 from openpilot.selfdrive.car.car_events import CarEvents
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.blinker_alert import blinker_events
@@ -62,6 +63,7 @@ class SelfdriveD:
       cloudlog.info("selfdrived got CarParams")
     else:
       self.CP = CP
+    self.passive = RECORD_ONLY or self.CP.passive
 
     self.car_events = CarEvents(self.CP)
 
@@ -147,7 +149,7 @@ class SelfdriveD:
       self.startup_event = None
     if not car_recognized:
       self.startup_event = EventName.startupNoCar
-    elif car_recognized and self.CP.passive:
+    elif car_recognized and self.passive:
       self.startup_event = EventName.startupNoControl
     elif self.CP.secOcRequired and not self.CP.secOcKeyAvailable:
       self.startup_event = EventName.startupNoSecOcKey
@@ -155,7 +157,7 @@ class SelfdriveD:
     set_offroad_alert("Offroad_CarUnrecognized", not car_recognized)
     if not car_recognized and openpilot_enabled:
       self.events.add(EventName.carUnrecognized, static=True)
-    elif self.CP.passive:
+    elif self.passive:
       self.events.add(EventName.dashcamMode, static=True)
 
   def update_events(self, CS):
@@ -213,7 +215,7 @@ class SelfdriveD:
       self.events.add(EventName.userBookmark if paired else EventName.userBookmarkNotPaired)
 
     # Don't add any more events while in dashcam mode
-    if self.CP.passive:
+    if self.passive:
       return
 
     # Block resume if cruise never previously enabled
@@ -588,7 +590,7 @@ class SelfdriveD:
   def step(self):
     CS = self.data_sample()
     self.update_events(CS)
-    if not self.CP.passive and self.initialized:
+    if not self.passive and self.initialized:
       self.enabled, self.active = self.state_machine.update(self.events)
     self.update_alerts(CS)
 
