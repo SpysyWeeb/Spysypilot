@@ -68,17 +68,16 @@ class AolDriver:
     if any(not self.sd.sm.alive[s] or not self.sd.sm.valid[s] for s in ('controlsState', 'pandaStates', 'modelV2')):
       self.state_machine.add_event('softDisable')
 
-    # The same faults as for full engagement. What only blocks turning it on does not end it: a distracted driver needs the steering
+    # The same faults as for full engagement. What only blocks turning on cruise control ends SOL too, as on the daily branch: for
+    # example the lockout of a distracted driver
     for event in self.sd.events.events:
       if event in SOL_MANAGED_EVENTS:
         continue
       types = EVENTS[event]
-      if ET.IMMEDIATE_DISABLE in types:
+      if ET.IMMEDIATE_DISABLE in types or (ET.NO_ENTRY in types and ET.SOFT_DISABLE not in types):
         self.state_machine.add_event('immediateDisable')
       elif ET.SOFT_DISABLE in types:
         self.state_machine.add_event('softDisable')
-      elif ET.NO_ENTRY in types:
-        self.state_machine.add_event('noEntry')
 
     # The model only looks ahead, and a parked car waits for a new press. The driver's own act, like a button: no alert
     if CS.gearShifter in (GearShifter.reverse, GearShifter.park):

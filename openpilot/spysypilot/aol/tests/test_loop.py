@@ -416,17 +416,29 @@ class TestLoop(OpenpilotTestCase):
     self.loop.run(1.)
     assert self.loop.alerts[-1] == "Always-On Lateral DISENGAGED"
 
-  def test_distracted_driver_keeps_the_steering(self):
+  def test_lockout_of_a_distracted_driver(self):
+    """It ends the steering, and the driver hears it with and without cruise control"""
     dm = self.loop.sd.sm['driverMonitoringState']
     self.turn_on()
-    dm.alertLevel, dm.lockout = 'three', True
-    self.loop.run(5.)
-    assert self.loop.steers and self.loop.alerts[-1] == "DISENGAGE IMMEDIATELY"
-    # but it can't be turned on again
-    self.loop.press('lane_button')
-    self.loop.press('lane_button')
-    self.loop.run(1.)
-    self.assert_off()
+    for cruise in (False, True):
+      if cruise:
+        self.loop.set_cruise()
+      dm.alertLevel = 'three'
+      self.loop.run(1.)
+      assert self.loop.steers and self.loop.alerts[-1] == "DISENGAGE IMMEDIATELY"
+      dm.lockout = True
+      self.loop.run(1.)
+      self.assert_off()
+      assert self.loop.sd.enabled == cruise and self.loop.alerts[-1] == "Always-On Lateral DISENGAGED"
+      # it can't be turned on again before the lockout ends, and does not come back by itself
+      self.loop.press('lane_button')
+      self.loop.run(1.)
+      self.assert_off()
+      dm.alertLevel, dm.lockout = 'none', False
+      self.loop.run(1.)
+      self.assert_off()
+      if not cruise:
+        self.turn_on('lane_button')
 
   def test_one_bad_model_message(self):
     self.turn_on()

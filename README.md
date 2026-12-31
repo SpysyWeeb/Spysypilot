@@ -24,7 +24,8 @@ The comma then steers along the route by Sometimes-On-Lateral (SOL), the way of 
 - With a blinker on, the model decides about the lane change or the turn itself. The blind spot monitor of the car only gives a warning, it does not hold the model back.
 - The big model loads for a while after the start. A press before that does nothing: press again when it is there.
 - After a remote start the Chestnut gets its power only when the driver gets in with the key and closes the door. The comma waits for it as long as the car is parked, the way of the `daily` branch (not yet proven in the car). After "Big Model Failed" the small model steers, without the route.
-- Hands on the wheel count as watching the road, the foot on the gas does not while only the steering is on.
+- Hands on the wheel or the foot on the gas count as watching the road.
+- The lockout after too many ignored attention alerts ends the steering at once, with a warning.
 - The car's own lane keeping does not work on this branch, as with every openpilot. Its emergency braking stays as it is.
 - Only Hyundai, Kia and Genesis cars of the older CAN kind that keep their own cruise control are steered. It is made for a 2021 Palisade. Every other car is only recorded.
 

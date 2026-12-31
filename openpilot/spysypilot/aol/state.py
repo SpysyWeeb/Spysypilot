@@ -31,7 +31,7 @@ class AolStateMachine:
     if self.has('immediateDisable') or self.has('userDisable'):
       self.state = State.disabled
     elif self.state == State.disabled:
-      if self.has('lkasEnable') and not self.has('softDisable') and not self.has('noEntry'):
+      if self.has('lkasEnable') and not self.has('softDisable'):
         self.state = State.paused if self.has('canPause') else active_state
     elif self.has('canPause'):
       self.state = State.paused

@@ -114,13 +114,6 @@ class TestStateMachine(OpenpilotTestCase):
     assert abs(seconds - 3.) < .1
     assert self.step() == (False, False)
 
-  def test_what_only_blocks_turning_it_on(self):
-    assert self.step('lkasEnable', 'noEntry') == (False, False)
-    self.step('lkasEnable')
-    assert self.step('noEntry') == (True, True)
-    self.step('noEntry', 'canPause')
-    assert self.step('noEntry') == (True, True)
-
   def test_pause(self):
     self.step('lkasEnable')
     assert self.step('canPause') == (True, False)
@@ -171,10 +164,11 @@ class TestAround(OpenpilotTestCase):
     assert max(levels(False, False)) == 0
     assert levels(False, True) == levels(True, True)
     assert max(levels(False, True)) == 3
-    # no face to be seen: the foot on the gas is no sign that the driver watches the steering, the hand on the wheel is
-    assert max(levels(False, True, face=0., gasPressed=True)) == 3
-    assert max(levels(False, True, face=0., steeringPressed=True)) == 0
-    assert max(levels(True, True, face=0., gasPressed=True)) == 0
+    # no face to be seen: the foot on the gas or the hand on the wheel counts as attention, as with cruise control
+    assert max(levels(False, True, face=0.)) == 3
+    for enabled in (False, True):
+      assert max(levels(enabled, True, face=0., gasPressed=True)) == 0
+      assert max(levels(enabled, True, face=0., steeringPressed=True)) == 0
 
   def test_the_colour_shows_the_steering(self):
     ui = object.__new__(UIState)
