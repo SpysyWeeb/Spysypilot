@@ -2739,8 +2739,8 @@ struct Event {
     # DON'T change which struct it points to
     navModelInput @107 :Custom.NavModelInput;
     dictation @108 :Custom.Dictation;
-    customReserved2 @109 :Custom.CustomReserved2;
-    customReserved3 @110 :Custom.CustomReserved3;
+    phoneFix @109 :Custom.PhoneFix;
+    phonePairing @110 :Custom.PhonePairing;
     customReserved4 @111 :Custom.CustomReserved4;
     customReserved5 @112 :Custom.CustomReserved5;
     customReserved6 @113 :Custom.CustomReserved6;

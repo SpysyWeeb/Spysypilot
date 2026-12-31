@@ -53,9 +53,11 @@ _services: dict[str, tuple] = {
   "gpsLocationExternal": (True, 10., 10),
   "gpsLocation": (True, 1., 1),
   "navInstruction": (True, 1., 10),
-  "navRoute": (True, 0., None, QueueSize.MEDIUM),  # a long route is more than a small queue takes
+  "navRoute": (True, 0., None, QueueSize.BIG),  # up to 200,000 points, and a queue takes a third of its size at once
   "navModelInput": (True, 5.),
   "dictation": (False, 0.),
+  "phoneFix": (True, 1.),
+  "phonePairing": (False, 2.),
   "ubloxGnss": (True, 10.),
   "qcomGnss": (True, 2.),
   "clocks": (True, 0.1, 1),

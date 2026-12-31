@@ -415,8 +415,7 @@ class TestPlaceAtACorner(unittest.TestCase):
 class TestTileLoader(unittest.TestCase):
   def test_sections(self):
     renderer = MagicMock(zoom=ZOOM)
-    self.enterContext(patch.object(model_map, 'RemoteTiles'))
-    self.enterContext(patch.object(model_map, 'PMTiles'))
+    self.enterContext(patch.object(model_map, 'PhoneTiles'))
     make = self.enterContext(patch.object(model_map, 'MapRenderer', return_value=renderer))
     loader = TileLoader()
     self.assertFalse(loader.step())  # no route
@@ -463,8 +462,7 @@ class TestTileLoader(unittest.TestCase):
 
   def test_every_place_is_loaded(self):
     """The map loop must never ask the network: the tiles around every place between two loaded spots are there too."""
-    self.enterContext(patch.object(model_map, 'RemoteTiles'))
-    self.enterContext(patch.object(model_map, 'PMTiles'))
+    self.enterContext(patch.object(model_map, 'PhoneTiles'))
     self.enterContext(patch.object(model_map, 'MapRenderer', return_value=MagicMock(zoom=ZOOM)))
     loader = TileLoader()
     tracker = RouteTracker(np.array([(0, 0), (31e3 * NORTH, 17e3 * NORTH), (34e3 * NORTH, 40e3 * NORTH)]))
@@ -477,8 +475,7 @@ class TestTileLoader(unittest.TestCase):
       self.assertIsNotNone(loader.renderer_around(tracker.pose(s)[:2]), s)
 
   def test_tiles_off_the_route(self):
-    self.enterContext(patch.object(model_map, 'RemoteTiles'))
-    self.enterContext(patch.object(model_map, 'PMTiles'))
+    self.enterContext(patch.object(model_map, 'PhoneTiles'))
     renderer = MagicMock(zoom=ZOOM)
     self.enterContext(patch.object(model_map, 'MapRenderer', return_value=renderer))
     loader = TileLoader()
@@ -508,8 +505,7 @@ class TestTileLoader(unittest.TestCase):
 
   def test_route_end(self):
     """All tiles up to the end are enough, also on a route shorter than RETURN_M."""
-    self.enterContext(patch.object(model_map, 'RemoteTiles'))
-    self.enterContext(patch.object(model_map, 'PMTiles'))
+    self.enterContext(patch.object(model_map, 'PhoneTiles'))
     renderer = MagicMock(zoom=ZOOM)
     self.enterContext(patch.object(model_map, 'MapRenderer', return_value=renderer))
     for length, places in ((3e3, (0., 1.5e3, 2.99e3)), (17e3, (13e3, 15.5e3, 16.99e3)), (15e3, (11e3, 14.99e3))):

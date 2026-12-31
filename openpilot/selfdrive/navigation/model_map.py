@@ -1,4 +1,4 @@
-"""The map input of the Parallax head, from the route navd sends, the basemap tiles and the GPS (modeld/parallax/navinput.py draws and encodes it)."""
+"""The map input of the Parallax head, from the route that phoned sends, the phone's map tiles and the GPS (modeld/parallax/navinput.py draws it)."""
 import threading
 import time
 import zlib
@@ -12,10 +12,10 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.modeld.parallax import mapinput, navinput
 from openpilot.selfdrive.navigation.course import GPS_ACCURACY_M, CarCourse, GearShifter
 from openpilot.selfdrive.navigation.helpers import latest_gps_source
-from openpilot.selfdrive.navigation.pmtiles import PMTiles
+from openpilot.selfdrive.navigation.phone.tiles import PhoneTiles
 from openpilot.selfdrive.navigation.renderer import EARTH_CIRCUMFERENCE, MapRenderer, mercator
 from openpilot.selfdrive.navigation.route import METERS_PER_DEGREE, local_meters
-from openpilot.selfdrive.navigation.tiles import ArchiveChanged, RemoteTiles
+from openpilot.selfdrive.navigation.tiles import ArchiveChanged
 from openpilot.selfdrive.navigation.vector_tile import decode_roads
 
 PERIOD = 4  # mapsd updates (20 Hz) from one map input to the next
@@ -130,7 +130,7 @@ class TileLoader:
   def _tiles(self, spots, distance=ROADS_M + TILE_STEP_M):
     """TILE_STEP_M more: the car is between two spots most of the time"""
     if self.renderer is None:
-      self.renderer = MapRenderer(PMTiles(RemoteTiles()))
+      self.renderer = MapRenderer(PhoneTiles())
     zoom = self.renderer.zoom
     return {(zoom, x, y) for spot in spots for x, y in tiles_around(spot, zoom, distance)}
 

@@ -96,7 +96,7 @@ procs = [
 
   PythonProcess("modeld", "openpilot.selfdrive.modeld.modeld", only_onroad),
   PythonProcess("realityviewd", "openpilot.selfdrive.modeld.parallax.reality.realityviewd", reality_view),
-  PythonProcess("navd", "openpilot.selfdrive.navigation.navd", navigation),
+  PythonProcess("phoned", "openpilot.selfdrive.navigation.phone.phoned", always_run, enabled=COMMA_HARDWARE),  # in place of navd
   PythonProcess("mapsd", "openpilot.selfdrive.navigation.mapsd", navigation),
   PythonProcess("dictationd", "openpilot.selfdrive.navigation.dictationd", dictation),
   PythonProcess("dmonitoringmodeld", "openpilot.selfdrive.modeld.dmonitoringmodeld", driverview, enabled=(WEBCAM or not PC)),

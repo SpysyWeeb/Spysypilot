@@ -34,10 +34,22 @@ struct Dictation @0xaedffd8f31e7b55d {
   }
 }
 
-struct CustomReserved2 @0xf35cc4560bbf6ec2 {
+# the position of the driver's phone from its own receiver, only for the log: to compare it with the comma's GPS
+struct PhoneFix @0xf35cc4560bbf6ec2 {
+  longitude @0 :Float64;
+  latitude @1 :Float64;
+  speed @2 :Float32;  # m/s
+  bearingDeg @3 :Float32;
+  hasBearing @4 :Bool;
+  horizontalAccuracy @5 :Float32;  # m
+  age @6 :Float32;  # s, when the phone sent it
 }
 
-struct CustomReserved3 @0xda96579883444c35 {
+# the pairing window for a phone, for the settings. Not valid without Bluetooth
+struct PhonePairing @0xda96579883444c35 {
+  open @0 :Bool;
+  code @1 :Text;  # the 6 digits that the phone shows too, empty until a phone wants to pair
+  phones @2 :UInt16;  # paired ones
 }
 
 struct CustomReserved4 @0x80ae746ee2596b11 {

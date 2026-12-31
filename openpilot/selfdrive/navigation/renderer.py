@@ -9,6 +9,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from openpilot.selfdrive.navigation.phone.tiles import PhoneTiles
 from openpilot.selfdrive.navigation.pmtiles import PMTiles
 from openpilot.selfdrive.navigation.route import cumulative_distance, nearest_segment
 from openpilot.selfdrive.navigation.vector_tile import Road, decode_roads
@@ -135,7 +136,7 @@ def draw_vehicle(image: np.ndarray):
 
 
 class MapRenderer:
-  def __init__(self, archive: PMTiles):
+  def __init__(self, archive: PMTiles | PhoneTiles):
     self.archive = archive
     self.zoom = min(max(ZOOM, archive.min_zoom), archive.max_zoom)
     self.roads = lru_cache(maxsize=128)(self._load_roads)

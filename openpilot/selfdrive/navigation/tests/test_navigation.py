@@ -168,7 +168,9 @@ class TileServerCase(unittest.TestCase):
 
 class TestEndToEnd(TileServerCase):
   def test_navd_to_map_frames(self):
-    """navd routes a destination over messaging; mapsd fetches tiles over HTTP and renders map frames."""
+    """navd routes a destination over messaging; mapsd fetches tiles over HTTP and renders map frames.
+    The device does not start navd in this branch, and there mapsd has the tiles of the phone."""
+    self.enterContext(patch('openpilot.selfdrive.navigation.mapsd.PhoneTiles', lambda: PMTiles(RemoteTiles())))
     destination = {'latitude': 0.01, 'longitude': 0}
     self.enterContext(patch('requests.get', return_value=mapbox_response([
       {'geometry': {'coordinates': [[0, -0.01], [0, 0.01]]}, 'distance': 2224, 'duration': 100, 'bannerInstructions': []}])))
