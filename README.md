@@ -19,8 +19,8 @@ Test branch of [Spysypilot](https://github.com/SpysyWeeb/Spysypilot); see the [`
 
 ## Setting it up on a comma 3X
 
-1. `op switch beamline-bridge`, then `cd /data/openpilot && tools/lfs.sh pull`. From a branch with stock Git LFS the switch alone leaves the large model files out.
-2. Install the system when asked, and reboot.
+1. `op switch beamline-bridge`. Answer yes to the new system and no to the reboot.
+2. `cd /data/openpilot && tools/lfs.sh pull`, then `sudo reboot`. From a branch with stock Git LFS the switch alone leaves the large model files out.
 3. With the car off and the Chestnut on, once: `cd /data/openpilot && PYTHONPATH=$PWD openpilot/selfdrive/modeld/parallax/vision/make_window.py`. It makes the file for the fast way of the pictures for the camera of the comma 3X. comma's branch has it only for the comma four.
 4. On the comma: Settings, Device, Pair Phone. In Beamline: Settings, Send route to comma.
 
