@@ -20,9 +20,10 @@ from openpilot.selfdrive.car import RECORD_ONLY
 from openpilot.selfdrive.car.car_events import CarEvents
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.blinker_alert import blinker_events
-from openpilot.selfdrive.selfdrived.events import Events, ET
+from openpilot.selfdrive.selfdrived.events import Events, ET, Priority as AlertPriority
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
 from openpilot.selfdrive.selfdrived.model_requests import ModelRequests
+from openpilot.selfdrive.selfdrived.route_notice import RouteNotice
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.steer_limit import SteerLimit
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
@@ -97,7 +98,7 @@ class SelfdriveD:
                                    'carOutput', 'driverMonitoringState', 'longitudinalPlan', 'deviceMotion', 'lateralDelay',
                                    'managerState', 'vehicleParameters', 'radarState', 'lateralTorqueParameters',
                                    'controlsState', 'carControl', 'driverAssistance', 'alertDebug', 'userBookmark',
-                                   'lateralManeuverPlan'] + \
+                                   'lateralManeuverPlan', 'navRoute'] + \
                                    self.camera_packets + self.sensor_packets + self.gps_packets,
                                   ignore_alive=ignore, ignore_avg_freq=ignore,
                                   ignore_valid=ignore, frequency=int(1/DT_CTRL))
@@ -122,6 +123,7 @@ class SelfdriveD:
     self.AM = AlertManager()
     self.events = Events()
     self.model_requests = ModelRequests()
+    self.route_notice = RouteNotice()
     self.steer_limit = SteerLimit() if self.CP.brand == "tesla" else None
 
     self.initialized = False
@@ -213,6 +215,11 @@ class SelfdriveD:
       prime_type = self.params.get("PrimeType")
       paired = prime_type is not None and int(prime_type) >= 0
       self.events.add(EventName.userBookmark if paired else EventName.userBookmarkNotPaired)
+
+    # free: no alert, or one of the lowest priority, which is "Dashcam Mode" while nothing engages
+    has_route = len(self.sm['navRoute'].coordinates) > 0
+    if self.route_notice.update(has_route, self.AM.current_alert.priority == AlertPriority.LOWEST):
+      self.events.add(EventName.routeReceived)
 
     # Don't add any more events while in dashcam mode
     if self.passive:

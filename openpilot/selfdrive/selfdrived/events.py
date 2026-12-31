@@ -1072,6 +1072,11 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   EventName.userBookmarkNotPaired: {
     ET.PERMANENT: NormalPermanentAlert("Bookmark Saved", "pair to connect\nto view", duration=1.5),
   },
+
+  # once a trip (route_notice.py), as long as Beamline shows its own line on the phone
+  EventName.routeReceived: {
+    ET.PERMANENT: NormalPermanentAlert("Route received", duration=4.),
+  },
 }
 
 
