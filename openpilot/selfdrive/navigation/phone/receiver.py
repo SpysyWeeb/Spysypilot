@@ -57,7 +57,7 @@ class Receiver:
     self.greeted = False  # the phone's HELLO came
     self.last_route: tuple = (None, None)  # the last ROUTE: (its id, its navRoute)
     self.guided = None  # the id of the route that the phone guides now
-    self.connected = self.heard = -np.inf  # when the link began, and when the last frame came
+    self.heard = -np.inf  # when the last frame came
     self.disk_failed = False  # on this link
     self.fix = None  # the phone's own position, only for the log
     self.received = 0  # tiles
@@ -69,7 +69,7 @@ class Receiver:
 
   def connect(self, sock):
     self.disconnect()
-    self.link, self.greeted, self.connected, self.disk_failed = Link(sock), False, time.monotonic(), False
+    self.link, self.greeted, self.disk_failed = Link(sock), False, False
 
   def disconnect(self):
     """The route stays until SILENCE_SECONDS are over: the phone can be back before."""
@@ -94,8 +94,8 @@ class Receiver:
     silence_began = time.monotonic() - SILENCE_SECONDS
     if self.heard < silence_began:
       self.last_route, self.guided = (None, None), None
-      if self.connected < silence_began:
-        self.disconnect()
+    if self.link is not None and self.link.heard < silence_began:
+      self.disconnect()
 
   def on_disk(self, work, *args):
     """Only the tiles need the disk: the route goes on without it."""

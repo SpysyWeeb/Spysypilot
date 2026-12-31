@@ -161,6 +161,8 @@ class TileLoader:
 
   def step(self):
     """Load the tiles around a car off the route, then one section. True when there may be more to do now."""
+    if self.renderer is not None:
+      self.renderer.archive.check()
     around, self.around = self.around, None
     if around is not None:
       near = self._tiles([around[0]])

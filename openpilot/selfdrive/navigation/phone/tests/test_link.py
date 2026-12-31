@@ -53,6 +53,12 @@ class PhoneCase(unittest.TestCase):
     self.addCleanup(self.receiver.disconnect)
     return phone
 
+  def made_up_clock(self):
+    clock = self.enterContext(patch.object(receiver, 'time'))
+    self.enterContext(patch.object(link, 'time', clock))
+    clock.monotonic.return_value = time.monotonic()
+    return clock.monotonic
+
   def send(self, *data):
     for part in data:
       self.phone.sendall(part)
@@ -153,38 +159,46 @@ class TestReceiver(PhoneCase):
     self.assertIsNone(self.receiver.route)
 
   def test_silence(self):
-    start = time.monotonic()
-    with patch.object(receiver, 'time') as clock:
-      clock.monotonic.return_value = start
-      self.send(HELLO_FRAME, route_frame(made_up_route()))
-      clock.monotonic.return_value = start + 9.9
-      self.receiver.update()
-      self.assertIsNotNone(self.receiver.route)
-      self.phone.close()  # the phone is out of reach
-      self.receiver.update()
-      self.assertIsNone(self.receiver.link)
-      self.assertIsNotNone(self.receiver.route)  # it can be back at once
-      clock.monotonic.return_value = start + 10.1
-      self.receiver.update()
-      self.assertIsNone(self.receiver.route)
-      # a connection without a word ends too, so that another one can come
-      self.phone = self.connect()
-      clock.monotonic.return_value = start + 20.2
-      self.receiver.update()
-      self.assertIsNone(self.receiver.link)
+    clock = self.made_up_clock()
+    start = clock.return_value
+    self.send(HELLO_FRAME, route_frame(made_up_route()))
+    clock.return_value = start + 9.9
+    self.receiver.update()
+    self.assertIsNotNone(self.receiver.route)
+    self.phone.close()  # the phone is out of reach
+    self.receiver.update()
+    self.assertIsNone(self.receiver.link)
+    self.assertIsNotNone(self.receiver.route)  # it can be back at once
+    clock.return_value = start + 10.1
+    self.receiver.update()
+    self.assertIsNone(self.receiver.route)
+    # a connection without a word ends too, so that another one can come
+    self.phone = self.connect()
+    clock.return_value = start + 20.2
+    self.receiver.update()
+    self.assertIsNone(self.receiver.link)
 
   def test_connections_without_a_word(self):
     """They do not keep the route: only a frame is a sign of the phone that guides it."""
-    start = time.monotonic()
-    with patch.object(receiver, 'time') as clock:
-      clock.monotonic.return_value = start
-      self.send(HELLO_FRAME, route_frame(made_up_route()))
-      for seconds, there in ((9, True), (18, False)):
-        clock.monotonic.return_value = start + seconds
-        self.phone = self.connect()
-        self.receiver.update()
-        self.assertEqual(self.receiver.route is not None, there)
-        self.assertIsNotNone(self.receiver.link)  # this one has its own 10 s
+    clock = self.made_up_clock()
+    start = clock.return_value
+    self.send(HELLO_FRAME, route_frame(made_up_route()))
+    for seconds, there in ((9, True), (18, False)):
+      clock.return_value = start + seconds
+      self.phone = self.connect()
+      self.receiver.update()
+      self.assertEqual(self.receiver.route is not None, there)
+      self.assertIsNotNone(self.receiver.link)  # this one has its own 10 s
+
+  def test_a_route_that_arrives_slowly(self):
+    """A very long one over a weak connection: the bytes that come are a sign of life, though no frame is whole."""
+    clock = self.made_up_clock()
+    self.send(HELLO_FRAME)
+    data = route_frame(made_up_route())
+    for part in (data[:50], data[50:100], data[100:]):
+      clock.return_value += 9
+      self.send(part)
+    self.assertIsNotNone(self.receiver.route)
 
   def test_no_route_after_an_unreadable_one(self):
     """The phone guides another route now, so the one before is wrong."""
@@ -296,6 +310,8 @@ class TestTiles(PhoneCase):
       PhoneTiles().get(14, 1, 2)
     with self.assertRaises(ArchiveChanged):  # the loader starts over with a new reader
       archive.prefetch({(14, 1, 2)})
+    with self.assertRaises(ArchiveChanged):  # also when it needs no other tile now
+      archive.check()
     self.assertEqual(sorted(path.name for path in tiles_path().iterdir()), ['14-abc', 'current', 'wanted'])
 
   def test_no_phone(self):

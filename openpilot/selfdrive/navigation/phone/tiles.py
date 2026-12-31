@@ -21,7 +21,7 @@ CACHE_LIMIT = 64 * 1024 * 1024
 BLOCK = 4096  # the least that a file takes on the disk
 MAX_WANTED = 1000  # tiles in one list, see PROTOCOL.md
 ROADS_FOLLOW, NO_SUCH_TILE = 0, 1  # the status of a tile
-WAIT_SECONDS = 3  # without one more tile: the phone is not there
+WAIT_SECONDS = 10  # without one more tile: the phone is not there
 
 
 def tiles_path() -> Path:
@@ -49,6 +49,11 @@ class PhoneTiles:
     self.maps = current_maps()
     self.min_zoom = self.max_zoom = int(self.maps.split('-')[0])
 
+  def check(self):
+    """The tiles of other maps are gone from the disk, also the ones that mapsd has loaded."""
+    if current_maps() != self.maps:
+      raise ArchiveChanged('the phone has other maps')
+
   def path(self, x: int, y: int) -> Path:
     return tiles_path() / self.maps / f'{x}-{y}'
 
@@ -73,8 +78,7 @@ class PhoneTiles:
     give_up = time.monotonic() + WAIT_SECONDS
     while missing:
       time.sleep(.05)
-      if current_maps() != self.maps:
-        raise ArchiveChanged('the phone has other maps')
+      self.check()
       left = [tile for tile in missing if not is_there(self.path(*tile))]
       if len(left) < len(missing):
         give_up = time.monotonic() + WAIT_SECONDS

@@ -3,6 +3,7 @@ import contextlib
 import json
 import socket
 import struct
+import time
 import zlib
 
 VERSION = 1
@@ -52,6 +53,7 @@ class Link:
     self.sock.setblocking(False)
     self.received = bytearray()
     self.unsent = bytearray()
+    self.heard = time.monotonic()  # when the last bytes came: a long route takes a weak connection more than a few seconds
 
   def send(self, data: bytes = b''):
     self.unsent += data
@@ -65,6 +67,7 @@ class Link:
     """The frames that are there now. An OSError when the connection is gone."""
     try:
       while data := self.sock.recv(1 << 16):
+        self.heard = time.monotonic()
         self.received += data
         yield from frames(self.received)
       raise ConnectionResetError

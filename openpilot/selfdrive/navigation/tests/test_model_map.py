@@ -455,6 +455,10 @@ class TestTileLoader(unittest.TestCase):
     self.assertIs(loader.renderer_at(60e3), renderer)
     self.assertIsNone(loader.renderer_at(114.5e3))
     make.assert_called_once()
+    # other maps: seen at once, not only when the route needs a tile that is not loaded
+    renderer.archive.check.side_effect = ArchiveChanged
+    with self.assertRaises(ArchiveChanged):
+      loader.step()
     for error in (ArchiveChanged(), ValueError()):
       loader.renderer, loader.job = renderer, (tracker, {12})
       loader.failed(error)
