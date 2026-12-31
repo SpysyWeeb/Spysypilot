@@ -14,6 +14,7 @@ Test branch of [Spysypilot](https://github.com/SpysyWeeb/Spysypilot); see the [`
 - `phoned` takes the place of `navd`. It holds the Bluetooth connection, turns the route of the phone into `navRoute` and gets the map tiles that `mapsd` asks for from the phone's own maps. The format is in [PROTOCOL.md](openpilot/selfdrive/navigation/phone/PROTOCOL.md).
 - The position comes from the phone (`phoneFix`), because the USB 3 of the Chestnut disturbs the GPS of the comma. Without a good one of the phone the comma uses its own GPS. Both are recorded.
 - Without a word from the phone for 10 seconds the route is dropped.
+- Parked, the comma shuts down by the rule of the `daily` branch: 12.0 V, corrected for what the comma itself draws, and 60 Wh. With the stock rule a copy of the drives over Wi-Fi switched it off within minutes.
 - "Route received" shows for 4 seconds, once a trip, as soon as nothing but "Dashcam Mode" is on the screen.
 - `RECORD_ONLY` in `openpilot/selfdrive/car/__init__.py` makes every car passive: the panda gets the mode without output, and `selfdrived` never engages.
 - Bluetooth needs a system with it: AGNOS 20.8.4, made and published by [StarPilot](https://gitlab.com/StarPilotHQ/starpilot).
