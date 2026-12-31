@@ -9,6 +9,7 @@ from openpilot.selfdrive.ui.onroad.cabin_camera_dialog import CabinCameraDialog
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.layouts.training_guide import TrainingGuide
 from openpilot.selfdrive.ui.widgets.pairing_dialog import PairingDialog
+from openpilot.selfdrive.ui.widgets.phone_dialog import PhoneDialog
 from openpilot.system.ui.lib.application import FontWeight, gui_app
 from openpilot.system.ui.lib.multilang import multilang, tr, tr_noop
 from openpilot.system.ui.widgets import Widget, DialogResult
@@ -21,6 +22,7 @@ from openpilot.system.ui.widgets.scroller_tici import Scroller
 # Description constants
 DESCRIPTIONS = {
   'pair_device': tr_noop("Pair your device with comma connect (connect.comma.ai) and claim your comma prime offer."),
+  'pair_phone': tr_noop("Pair a phone with Beamline over Bluetooth. The driving model then reads the route that Beamline guides. (vehicle must be off)"),
   'cabin_camera': tr_noop("Preview the cabin camera to ensure that driver monitoring has good visibility. (vehicle must be off)"),
   'reset_calibration': tr_noop("openpilot requires the device to be mounted within 4° left or right and within 5° up or 9° down."),
   'review_guide': tr_noop("Review the rules, features, and limitations of openpilot"),
@@ -46,6 +48,10 @@ class DeviceLayout(Widget):
                                         callback=lambda: gui_app.push_widget(PairingDialog()))
     self._pair_device_btn.set_visible(lambda: not ui_state.prime_state.is_paired())
 
+    self._forget_phones_btn = button_item(lambda: tr("Forget Phones"), lambda: tr("FORGET"), callback=self._forget_phones_prompt,
+                                          enabled=ui_state.is_offroad)
+    self._forget_phones_btn.set_visible(lambda: ui_state.sm['phonePairing'].phones > 0)
+
     self._reset_calib_btn = button_item(lambda: tr("Reset Calibration"), lambda: tr("RESET"), lambda: tr(DESCRIPTIONS['reset_calibration']),
                                         callback=self._reset_calibration_prompt)
     self._reset_calib_btn.set_description_opened_callback(self._update_calib_description)
@@ -64,6 +70,9 @@ class DeviceLayout(Widget):
                   self._on_review_training_guide, enabled=ui_state.is_offroad),
       button_item(lambda: tr("Regulatory"), lambda: tr("VIEW"), callback=self._on_regulatory, enabled=ui_state.is_offroad),
       button_item(lambda: tr("Change Language"), lambda: tr("CHANGE"), callback=self._show_language_dialog),
+      button_item(lambda: tr("Pair Phone"), lambda: tr("PAIR"), lambda: tr(DESCRIPTIONS['pair_phone']),
+                  callback=lambda: gui_app.push_widget(PhoneDialog()), enabled=ui_state.is_offroad),
+      self._forget_phones_btn,
       self._power_off_btn,
     ]
     return items
@@ -90,6 +99,14 @@ class DeviceLayout(Widget):
     self._select_language_dialog = MultiOptionDialog(tr("Select a language"), multilang.languages, multilang.codes[multilang.language],
                                                      option_font_weight=FontWeight.UNIFONT, callback=handle_language_selection)
     gui_app.push_widget(self._select_language_dialog)
+
+  def _forget_phones_prompt(self):
+    def forget_phones(result: DialogResult):
+      if result == DialogResult.CONFIRM:
+        self._params.put_bool("PhoneForget", True)
+
+    dialog = ConfirmDialog(tr("Are you sure you want to forget all paired phones?"), tr("Forget"), callback=forget_phones)
+    gui_app.push_widget(dialog)
 
   def _reset_calibration_prompt(self):
     if ui_state.engaged:

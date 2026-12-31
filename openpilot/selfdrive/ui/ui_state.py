@@ -80,6 +80,7 @@ class UIState:
         "testJoystick",
         "rawAudioData",
         "dictation",
+        "phonePairing",
       ]
     )
 
