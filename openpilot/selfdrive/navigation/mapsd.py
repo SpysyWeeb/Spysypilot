@@ -87,7 +87,7 @@ def main():
   # a head without map weights: no map input, and the car's sockets are not made either
   model_map = ModelMap(params) if 'nav.out.weight' in params else None
   loader = TileLoader().start()  # always beside the loop: a tile can take seconds to come from the phone
-  sm = messaging.SubMaster(['gpsLocation', 'gpsLocationExternal', 'navRoute'] + (['carState', 'deviceMotion'] if model_map is not None else []))
+  sm = messaging.SubMaster(['gpsLocation', 'gpsLocationExternal', 'phoneFix', 'navRoute'] + (['carState', 'deviceMotion'] if model_map is not None else []))
   pm = messaging.PubMaster(['navModelInput']) if model_map is not None else None
   server = VisionIpcServer('mapsd')
   server.create_buffers_with_sizes(VisionStreamType.VISION_STREAM_MAP, 4, SIZE, SIZE, SIZE * SIZE, SIZE, SIZE * SIZE)

@@ -12,7 +12,7 @@ Test branch of [Spysypilot](https://github.com/SpysyWeeb/Spysypilot); see the [`
 
 - It starts from comma's `parallax` branch (Parallax V4.4.7).
 - `phoned` takes the place of `navd`. It holds the Bluetooth connection, turns the route of the phone into `navRoute` and gets the map tiles that `mapsd` asks for from the phone's own maps. The format is in [PROTOCOL.md](openpilot/selfdrive/navigation/phone/PROTOCOL.md).
-- The comma uses its own GPS. The position of the phone is only recorded (`phoneFix`), to compare the two.
+- The position comes from the phone (`phoneFix`), because the USB 3 of the Chestnut disturbs the GPS of the comma. Without a good one of the phone the comma uses its own GPS. Both are recorded.
 - Without a word from the phone for 10 seconds the route is dropped.
 - `RECORD_ONLY` in `openpilot/selfdrive/car/__init__.py` makes every car passive: the panda gets the mode without output, and `selfdrived` never engages.
 - Bluetooth needs a system with it: AGNOS 20.8.4, made and published by [StarPilot](https://gitlab.com/StarPilotHQ/starpilot).

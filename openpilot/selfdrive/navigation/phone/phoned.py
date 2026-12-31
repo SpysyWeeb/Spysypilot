@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The link to Beamline on the driver's phone, see PROTOCOL.md: the route for mapsd and the model, and the phone's own position for the log."""
+"""The link to Beamline on the driver's phone, see PROTOCOL.md: the route and the phone's own position, for mapsd and the model."""
 import select
 import time
 import traceback

@@ -11,7 +11,7 @@ import openpilot.cereal.messaging as messaging
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.modeld.parallax import mapinput, navinput
 from openpilot.selfdrive.navigation.course import GPS_ACCURACY_M, CarCourse, GearShifter
-from openpilot.selfdrive.navigation.helpers import latest_gps_source
+from openpilot.selfdrive.navigation.helpers import latest_gps_source, measured_at
 from openpilot.selfdrive.navigation.phone.tiles import PhoneTiles
 from openpilot.selfdrive.navigation.renderer import EARTH_CIRCUMFERENCE, MapRenderer, mercator
 from openpilot.selfdrive.navigation.route import METERS_PER_DEGREE, local_meters
@@ -20,7 +20,6 @@ from openpilot.selfdrive.navigation.vector_tile import decode_roads
 
 PERIOD = 4  # mapsd updates (20 Hz) from one map input to the next
 LEAD_S = .1  # the car's place is for this long after now: about the middle of the time modeld reads this input
-GPS_DELAY_S = .22  # a fix is published this long after the moment it measures, as in training
 MAX_FIX_AGE_S = 2.
 OFF_ROUTE_M, OFF_ROUTE_DEG = 15., 60.  # farther from the route's line, or driving another way = not on the route, as in training
 COURSE_SPEED = 3.  # m/s, the GPS course means nothing below it
@@ -214,7 +213,7 @@ class ModelMap:
     self.changes: list[tuple] = []
     self.limits = np.empty(0)
     self.driven: deque = deque(maxlen=100)  # (time, m driven forward since the start, the same less the m in reverse), 5 s
-    self.progress = None  # (monotonic time of the last used fix, m along the route then)
+    self.progress = None  # (the moment that the last used fix measures, m along the route then)
     self.off_route = False
     self.around_failed = False
     self.course = CarCourse(save=True, turns=self.trained not in (0, 1, 2))
@@ -245,10 +244,9 @@ class ModelMap:
     times, *meters = np.array(self.driven).T
     return float(np.interp(t, times, meters[signed]))
 
-  def place(self, gps, received, now, speed, course_speed):
+  def place(self, gps, fix_time, now, speed, course_speed):
     """Meters along the route at now + LEAD_S, or None when the car is not on it."""
-    fix_time = received - GPS_DELAY_S
-    if self.progress is None or self.progress[0] != received:
+    if self.progress is None or self.progress[0] != fix_time:
       if self.trained >= 2:  # the older heads keep the place that their maps had in training
         self.tracker.look(self.course.degrees, self.driven_at(fix_time))
       s = self.tracker.project(gps.longitude, gps.latitude)
@@ -259,7 +257,7 @@ class ModelMap:
       course = np.degrees(np.arctan2(along[1][0] - along[0][0], along[1][1] - along[0][1]))
       turned = abs((gps.bearingDeg - course + 180) % 360 - 180)
       self.off_route = bool(np.hypot(*(point - spot)) > OFF_ROUTE_M or (course_speed > COURSE_SPEED and turned > OFF_ROUTE_DEG))
-      self.progress = received, s
+      self.progress = fix_time, s
     if self.off_route:
       return None
     return self.progress[1] + self.driven_at(now) - self.driven_at(fix_time) + max(speed, 0.) * LEAD_S
@@ -307,7 +305,7 @@ class ModelMap:
     """m the car drove since the moment the fix measures, below 0 in reverse"""
     car_state = sm['carState']
     speed = -abs(car_state.vEgo) if car_state.gearShifter == GearShifter.reverse else car_state.vEgo
-    return self.driven_at(now, signed=True) - self.driven_at(sm.recv_time[source] - GPS_DELAY_S, signed=True) + speed * LEAD_S
+    return self.driven_at(now, signed=True) - self.driven_at(measured_at(sm, source), signed=True) + speed * LEAD_S
 
   @staticmethod
   def local(points, spot):
@@ -336,7 +334,7 @@ class ModelMap:
     gps = sm[source]
     spot, course = (gps.longitude, gps.latitude), self.course.degrees
     speed = sm['carState'].vEgo
-    s = self.place(gps, sm.recv_time[source], now, speed, abs(speed)) if self.tracker is not None else None  # the car's speed, as in training
+    s = self.place(gps, measured_at(sm, source), now, speed, abs(speed)) if self.tracker is not None else None  # the car's speed, as in training
     if s is None or renderer is None:
       renderer = loader.renderer_around(spot, course, gps.speed)
     if renderer is None:
@@ -463,7 +461,7 @@ class ModelMap:
     elif not sm.alive['carState']:
       reason = 'no car speed'
     else:
-      s = self.place(sm[source], sm.recv_time[source], now, sm['carState'].vEgo, sm[source].speed)
+      s = self.place(sm[source], measured_at(sm, source), now, sm['carState'].vEgo, sm[source].speed)
       made = self.view(s, renderer.archive, renderer.zoom) if s is not None else None
       reason = 'off the route' if s is None else 'no roads, or past the end of the route' if made is None else ''
     if made is not None:

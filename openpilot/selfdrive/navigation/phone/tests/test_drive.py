@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from collections import deque
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -28,20 +29,22 @@ from openpilot.selfdrive.navigation.route import RouteTracker
 PACK = Path(os.environ.get('BEAMLINE_PACK', 'none'))  # a map file of Beamline that has Pittsburgh, .pmtiles
 SPEED = 20.  # m/s
 STEP = SPEED / 20  # m in one pass of mapsd's loop
+AGE = .6  # s, of a fix of the phone when it comes
 
 
 class MadeUpCar:
-  """The messages that mapsd reads, at a time of its own"""
+  """The messages that mapsd reads, at a time of its own. The comma has no GPS fix, the phone has one each second"""
   def __init__(self):
     self.now = 1000.
     self.frame = 0
     self.route = messaging.new_message('navRoute').navRoute
-    self.valid = {'gpsLocation': False, 'gpsLocationExternal': True}
+    self.valid = {'gpsLocation': False, 'gpsLocationExternal': False, 'phoneFix': False}
     self.alive = {'carState': True}
     self.updated = {'navRoute': False}
-    self.recv_time = {'gpsLocationExternal': 0.}
-    self.logMonoTime = {'gpsLocationExternal': 0}
-    self.gps = SimpleNamespace(hasFix=False)
+    self.recv_time = {'phoneFix': 0.}
+    self.logMonoTime = {'phoneFix': 0}
+    self.fix = None
+    self.places = deque(maxlen=round(AGE * 20) + 1)
 
   def monotonic(self):
     return self.now
@@ -49,13 +52,14 @@ class MadeUpCar:
   def drive(self, place):
     self.now += .05
     self.frame += 1
-    if self.frame % 2 == 0:
-      longitude, latitude, bearing = place
-      self.gps = SimpleNamespace(hasFix=True, longitude=longitude, latitude=latitude, bearingDeg=bearing, speed=SPEED, horizontalAccuracy=1.)
-      self.recv_time['gpsLocationExternal'], self.logMonoTime['gpsLocationExternal'] = self.now, self.frame
+    self.places.append(place)
+    if self.frame % 20 == 1:
+      longitude, latitude, bearing = self.places[0]
+      self.fix = SimpleNamespace(longitude=longitude, latitude=latitude, bearingDeg=bearing, hasBearing=True, speed=SPEED, horizontalAccuracy=4., age=AGE)
+      self.valid['phoneFix'], self.recv_time['phoneFix'], self.logMonoTime['phoneFix'] = True, self.now, self.frame
 
   def __getitem__(self, service):
-    return {'gpsLocationExternal': self.gps, 'navRoute': self.route, 'deviceMotion': SimpleNamespace(angularVelocityDevice=SimpleNamespace(valid=True, z=0.)),
+    return {'phoneFix': self.fix, 'navRoute': self.route, 'deviceMotion': SimpleNamespace(angularVelocityDevice=SimpleNamespace(valid=True, z=0.)),
             'carState': SimpleNamespace(vEgo=SPEED, gearShifter=course.GearShifter.drive)}[service]
 
 

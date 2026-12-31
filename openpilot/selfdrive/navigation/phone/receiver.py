@@ -59,7 +59,7 @@ class Receiver:
     self.guided = None  # the id of the route that the phone guides now
     self.heard = -np.inf  # when the last frame came
     self.disk_failed = False  # on this link
-    self.fix = None  # the phone's own position, only for the log
+    self.fix = None  # the phone's own position, when a new STATE brought it
     self.received = 0  # tiles
 
   @property

@@ -71,7 +71,7 @@ and keeps using the route before until then.
 
 ### 3 STATE
 
-Once a second, and at once after a change:
+At once with every new position of the phone and after a change, and at least once a second:
 
     {"route":7,"fix":{"lon":-79998112,"lat":40441703,"speed":1340,"course":9050,"accuracy":480,"age":120}}
 
@@ -79,7 +79,8 @@ Once a second, and at once after a change:
   While a re-route is being worked out the id stays the old one. An id that the comma does not have yet counts as none
   until its ROUTE arrives.
 - `fix`: the phone's own position or `null`: millionths of a degree, cm/s, hundredths of a degree clockwise from north
-  (`null` when not known), cm, and its age in milliseconds. The comma only records it, to compare the two receivers.
+  (`null` when not known), cm, and its age in milliseconds. The comma places the car with it, and with its own GPS when it
+  is `null`, old or weak.
 
 ### 4 TILES_WANTED
 

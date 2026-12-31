@@ -10,6 +10,7 @@ import numpy as np
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.modeld.parallax import mapinput, navinput
 from openpilot.selfdrive.navigation import course, model_map
+from openpilot.selfdrive.navigation.helpers import GPS_DELAY_S, latest_gps_source
 from openpilot.selfdrive.navigation.model_map import ModelMap, TileLoader, limits_at, tiles_around
 from openpilot.selfdrive.navigation.route import METERS_PER_DEGREE, RouteTracker
 from openpilot.selfdrive.navigation.tiles import ArchiveChanged
@@ -64,7 +65,7 @@ class TestModelMap(unittest.TestCase):
     line, s, changes, _, limit, next_limit, next_limit_m = nav_input.call_args.args
     # the fix is .22 s old and the picture is for .1 s from now, at 20 m/s
     before = changes[0][0] - s
-    self.assertAlmostEqual(before, 200 - 20 * (model_map.GPS_DELAY_S + model_map.LEAD_S), delta=1.5)
+    self.assertAlmostEqual(before, 200 - 20 * (GPS_DELAY_S + model_map.LEAD_S), delta=1.5)
     self.assertEqual(changes[0][1:], ('turn', 1))
     self.assertEqual((limit, next_limit), (0, 80))
     self.assertAlmostEqual(next_limit_m, before, delta=1)
@@ -158,7 +159,7 @@ class TestModelMap(unittest.TestCase):
     with patch.object(navinput, 'roads_only', wraps=navinput.roads_only) as draw:
       valid, roads_only, shown = update()
     self.assertTrue(valid and roads_only and shown[0].any() and not shown[1:].any())
-    self.assertAlmostEqual(draw.call_args.args[2], 20 * (model_map.GPS_DELAY_S + model_map.LEAD_S), delta=1.5)
+    self.assertAlmostEqual(draw.call_args.args[2], 20 * (GPS_DELAY_S + model_map.LEAD_S), delta=1.5)
     np.testing.assert_array_equal(self.encode.call_args.args[1], shown)
     self.assertFalse(self.encode.call_args.args[2].any())
     self.assertFalse(update(horizontalAccuracy=50.)[0])
@@ -206,7 +207,7 @@ class TestModelMap(unittest.TestCase):
     self.assertIsNone(args[4][1])
     self.assertFalse(numbers[:join].any())
     np.testing.assert_allclose(numbers[[join, -1]], 1, atol=.01)  # straight ahead
-    self.assertAlmostEqual(args[2], 20 * model_map.GPS_DELAY_S + 2 * model_map.LEAD_S, delta=2)
+    self.assertAlmostEqual(args[2], 20 * GPS_DELAY_S + 2 * model_map.LEAD_S, delta=2)
     # on the route, not in the middle of it and not in its direction
     self.car.vEgo = 20.
     for _ in range(15):  # the place on the route is searched near the last one
@@ -214,7 +215,7 @@ class TestModelMap(unittest.TestCase):
     line, s, changes, limit, next_limit, next_limit_m = args[4]
     self.assertTrue(valid and self.map.joined)
     self.assertEqual((args[1], limit, next_limit, changes[0][1:]), (5., 0, 80, ('turn', 1)))
-    self.assertAlmostEqual(changes[0][0] - s, 200 - 20 * (model_map.GPS_DELAY_S + model_map.LEAD_S), delta=1.5)
+    self.assertAlmostEqual(changes[0][0] - s, 200 - 20 * (GPS_DELAY_S + model_map.LEAD_S), delta=1.5)
     self.assertAlmostEqual(next_limit_m, changes[0][0] - s, delta=1)
     self.assertAlmostEqual(line[0, 0], -8, delta=.1)
     self.assertFalse(self.encode.call_args.args[2][join:].any())
@@ -267,7 +268,33 @@ class TestModelMap(unittest.TestCase):
       for i in range(21):
         self.map.drive(9 + i / 20, speed, reverse=True)
       self.sm.recv_time['gpsLocationExternal'] = 10.
-      self.assertAlmostEqual(self.map.moved(self.sm, 'gpsLocationExternal', 10.), -2 * (model_map.GPS_DELAY_S + model_map.LEAD_S))
+      self.assertAlmostEqual(self.map.moved(self.sm, 'gpsLocationExternal', 10.), -2 * (GPS_DELAY_S + model_map.LEAD_S))
+
+  def test_position_of_the_phone(self):
+    now = time.monotonic()
+    phone = SimpleNamespace(longitude=0., latitude=1300 * NORTH, bearingDeg=0., hasBearing=True, speed=20., horizontalAccuracy=4., age=.6)
+    services = {'gpsLocationExternal': self.gps, 'phoneFix': phone, 'carState': self.car, 'deviceMotion': self.motion}
+    self.sm.__getitem__.side_effect = services.get
+    self.sm.valid['phoneFix'], self.sm.recv_time['phoneFix'], self.sm.logMonoTime['phoneFix'] = True, now, 0
+    self.assertEqual(latest_gps_source(self.sm), 'phoneFix')
+    # the car drove on since the moment that the phone measured, also with a fix that is older than the comma's
+    self.map.driven.clear()
+    for i in range(41):
+      self.map.drive(now - 2 + i / 20, 20.)
+    self.assertAlmostEqual(self.map.moved(self.sm, 'phoneFix', now), 20 * (.6 + model_map.LEAD_S), delta=.01)
+    with patch.object(navinput, 'nav_input', wraps=navinput.nav_input) as nav_input:
+      self.assertTrue(self.map.update(self.sm, self.renderer).valid)
+    _, s, changes = nav_input.call_args.args[:3]
+    self.assertAlmostEqual(changes[0][0] - s, 200 - 20 * (.6 + model_map.LEAD_S), delta=1.5)
+
+    for change in ({'age': 2.5}, {'horizontalAccuracy': 30.}, {'hasBearing': False}):  # old, weak, or it drives without a course
+      with self.subTest(change), patch.dict(vars(phone), change):
+        self.assertEqual(latest_gps_source(self.sm), 'gpsLocationExternal')
+    with patch.dict(self.sm.recv_time, phoneFix=now - 3):  # the phone is gone
+      self.assertEqual(latest_gps_source(self.sm), 'gpsLocationExternal')
+    self.gps.hasFix = False
+    vars(phone).update(horizontalAccuracy=30., speed=0., hasBearing=False)  # it stands: enough to get the tiles around it
+    self.assertEqual(latest_gps_source(self.sm), 'phoneFix')
 
   def test_course(self):
     def turn(t, reverse=False, **change):
@@ -377,10 +404,10 @@ class TestPlaceAtACorner(unittest.TestCase):
       m.drive(t, speed)
       if i < 5:
         continue
-      (x, y), bearing = places[-1 - round(model_map.GPS_DELAY_S / .05)]
+      (x, y), bearing = places[-1 - round(GPS_DELAY_S / .05)]
       gps = SimpleNamespace(longitude=x * NORTH, latitude=y * NORTH, bearingDeg=bearing % 360, speed=speed, horizontalAccuracy=2.)
       m.course.turn(gps, False, t, speed, 0.)
-      if m.place(gps, t, t, speed, speed) is None:
+      if m.place(gps, t - GPS_DELAY_S, t, speed, speed) is None:
         return place[1] - corner
     return None
 
