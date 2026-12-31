@@ -298,6 +298,23 @@ class TestPhoneD(BluezCase):
       self.assertTrue(self.phoned.bluetooth.window and self.sm['phonePairing'].open)
       self.assertEqual(self.sm['phonePairing'].phones, 1)
 
+  def test_window_does_not_open_much_later(self):
+    """Bluetooth comes back when nobody is at the screen any more."""
+    self.stand_in.close()
+    self.params.put_bool("PhonePairing", True, block=True)
+    self.phoned.update()
+    self.assertTrue(self.params.get_bool("PhonePairing"))
+    assert self.phoned.window_asked is not None
+    self.phoned.window_asked -= phoned.WINDOW_SECONDS + 1
+    self.phoned.update()
+    self.assertFalse(self.params.get_bool("PhonePairing"))
+    self.stand_in = self.bluez([self.phone])
+    self.phoned.bluetooth.next_check = 0.
+    for _ in range(2):
+      self.phoned.update()
+    self.assertIsNotNone(self.phoned.bluetooth.bluez)
+    self.assertFalse(self.phoned.bluetooth.window)
+
   def test_a_phone_that_was_paired_before(self):
     """It lost the comma and pairs again: BlueZ has it as paired all the time, so nothing tells when it has confirmed."""
     self.open_window()

@@ -40,6 +40,7 @@ class PhoneD:
     self.receiver = Receiver()
     self.bluetooth = Bluetooth(self.connect)
     self.phone = None  # the connected one
+    self.window_asked: float | None = None
     self.window_end: float | None = None
     self.phones_before = 0
     self.status_at = 0.
@@ -56,12 +57,17 @@ class PhoneD:
   def pairing_window(self) -> bool:
     """Open from the button in the settings until a phone is paired, the time is over, the page is closed or the car starts."""
     if not self.params.get_bool("PhonePairing"):
-      self.window_end = None
+      self.window_asked = self.window_end = None
       return False
     phones, now = len(self.bluetooth.phones), time.monotonic()
+    if self.window_asked is None:
+      self.window_asked = now
     if self.window_end is None:
-      if self.bluetooth.bluez is None:
-        return False  # it opens when Bluetooth is there: the paired phones are not known before
+      if self.bluetooth.bluez is None:  # it opens when Bluetooth is there: the paired phones are not known before
+        if now > self.window_asked + WINDOW_SECONDS:  # but not much later, when nobody may be there any more
+          self.params.remove("PhonePairing")
+          self.window_asked = None
+        return False
       self.window_end, self.phones_before = now + WINDOW_SECONDS, phones
     end = self.window_end
     if self.bluetooth.known_at is not None:
@@ -69,7 +75,7 @@ class PhoneD:
     if now < end and phones <= self.phones_before and self.params.get_bool("IsOffroad"):
       return True
     self.params.remove("PhonePairing")
-    self.window_end = None
+    self.window_asked = self.window_end = None
     return False
 
   def update(self):

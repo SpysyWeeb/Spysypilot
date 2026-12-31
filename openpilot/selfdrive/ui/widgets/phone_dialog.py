@@ -39,6 +39,9 @@ class PhoneDialog(Widget):
     if self._phones is None:
       if pairing.open:
         self._phones = pairing.phones
+      elif not self._params.get_bool("PhonePairing"):  # Bluetooth did not start in time
+        gui_app.pop_widget()
+        return
     elif pairing.phones > self._phones:
       self._paired = True
     if not ui_state.is_offroad() or (self._phones is not None and not pairing.open and not self._paired):

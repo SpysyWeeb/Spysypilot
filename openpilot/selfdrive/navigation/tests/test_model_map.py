@@ -467,7 +467,9 @@ class TestTileLoader(unittest.TestCase):
   def test_every_place_is_loaded(self):
     """The map loop must never ask the network: the tiles around every place between two loaded spots are there too."""
     self.enterContext(patch.object(model_map, 'PhoneTiles'))
-    self.enterContext(patch.object(model_map, 'MapRenderer', return_value=MagicMock(zoom=ZOOM)))
+    renderer = MagicMock(zoom=ZOOM)
+    renderer.archive.there.return_value = set()
+    self.enterContext(patch.object(model_map, 'MapRenderer', return_value=renderer))
     loader = TileLoader()
     tracker = RouteTracker(np.array([(0, 0), (31e3 * NORTH, 17e3 * NORTH), (34e3 * NORTH, 40e3 * NORTH)]))
     loader.set_route(tracker)
@@ -481,6 +483,7 @@ class TestTileLoader(unittest.TestCase):
   def test_tiles_off_the_route(self):
     self.enterContext(patch.object(model_map, 'PhoneTiles'))
     renderer = MagicMock(zoom=ZOOM)
+    renderer.archive.there.return_value = set()
     self.enterContext(patch.object(model_map, 'MapRenderer', return_value=renderer))
     loader = TileLoader()
     loader.set_route(None)
@@ -504,6 +507,12 @@ class TestTileLoader(unittest.TestCase):
     loader.renderer_around(far, 0., 20.)
     self.assertFalse(loader.step())
     self.assertEqual(renderer.archive.prefetch.call_count, calls)
+    # the phone is gone: the tiles that are on the disk are in use at once, not after the wait for the others
+    far = (.2, far[1] + 30e3 * NORTH)
+    renderer.archive.there.side_effect = lambda tiles: tiles & {(ZOOM, x, y) for x, y in tiles_around(far, ZOOM, 2000)}
+    renderer.archive.prefetch.side_effect = lambda tiles: self.assertTrue({(ZOOM, x, y) for x, y in tiles_around(far, ZOOM)} <= loader.tiles)
+    loader.renderer_around(far, 0., 20.)
+    loader.step()
     loader.restart()
     self.assertIsNone(loader.renderer_around(far))
 

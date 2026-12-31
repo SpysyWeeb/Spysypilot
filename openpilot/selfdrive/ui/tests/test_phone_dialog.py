@@ -45,3 +45,13 @@ class TestPhoneDialog(OpenpilotTestCase):
     offroad = False  # the car starts
     dialog._update_state()
     self.assertEqual(len(popped), 1)
+
+    popped.clear()
+    pairing.open, offroad = False, True
+    dialog = phone_dialog.PhoneDialog()
+    dialog.show_event()
+    dialog._update_state()
+    self.assertEqual(popped, [])
+    params.remove("PhonePairing")  # Bluetooth did not start in time, phoned waits no longer
+    dialog._update_state()
+    self.assertEqual(len(popped), 1)

@@ -190,6 +190,19 @@ class TestReceiver(PhoneCase):
       self.assertEqual(self.receiver.route is not None, there)
       self.assertIsNotNone(self.receiver.link)  # this one has its own 10 s
 
+  def test_a_slow_tile_costs_the_route_only_for_a_moment(self):
+    """The phone sends a route once, so the comma has to know it again when the phone still guides it."""
+    clock = self.made_up_clock()
+    self.send(HELLO_FRAME, route_frame(made_up_route()))
+    route, data = self.receiver.route, tile(1, 2, os.urandom(1000))
+    for k, there in ((0, True), (300, False), (600, False)):
+      clock.return_value += 6
+      self.send(data[k:k + 300])
+      self.assertEqual(self.receiver.route is not None, there)
+    self.send(data[900:], json_frame(STATE, {'route': 7, 'fix': None}))
+    self.assertIs(self.receiver.route, route)
+    self.assertIsNotNone(route)
+
   def test_a_route_that_arrives_slowly(self):
     """A very long one over a weak connection: the bytes that come are a sign of life, though no frame is whole."""
     clock = self.made_up_clock()

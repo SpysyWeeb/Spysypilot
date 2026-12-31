@@ -136,6 +136,7 @@ class TileLoader:
 
   def _load(self, tiles):
     renderer = self.renderer
+    self.tiles |= renderer.archive.there(tiles)  # the map around the car does not wait for the ones that only the phone has
     renderer.archive.prefetch(tiles)
     self.tiles |= tiles
     self.failing = False

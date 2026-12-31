@@ -66,9 +66,13 @@ class PhoneTiles:
     data = path.read_bytes()
     return gzip.decompress(data[1:]) if data[0] == ROADS_FOLLOW else None
 
+  def there(self, tiles) -> set:
+    """The ones that need no phone"""
+    return {(z, x, y) for z, x, y in tiles if is_there(self.path(x, y))}
+
   def prefetch(self, tiles):
     """Waits until the phone sent all (z, x, y) tiles."""
-    missing = sorted({(x, y) for _, x, y in tiles if not is_there(self.path(x, y))})
+    missing = sorted((x, y) for _, x, y in set(tiles) - self.there(tiles))
     for k in range(0, len(missing), MAX_WANTED):
       self._fetch(missing[k:k + MAX_WANTED])
 

@@ -93,7 +93,7 @@ class Receiver:
         self.disconnect()
     silence_began = time.monotonic() - SILENCE_SECONDS
     if self.heard < silence_began:
-      self.last_route, self.guided = (None, None), None
+      self.guided = None  # on a slow link the phone's next STATE takes it up again: the phone sends a route only once
     if self.link is not None and self.link.heard < silence_began:
       self.disconnect()
 
